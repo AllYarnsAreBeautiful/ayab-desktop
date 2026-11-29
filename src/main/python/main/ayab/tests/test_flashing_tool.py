@@ -26,6 +26,7 @@ import pytest
 from ..flashing_tool import (
     AvrDudeTool,
     BossacTool,
+    EspTool,
     FlashingError,
     FlashingToolFactory,
 )
@@ -46,6 +47,9 @@ def firmware(tmp_path: Path) -> str:
 def test_factory() -> None:
     assert isinstance(FlashingToolFactory.create_tool("uno"), AvrDudeTool)
     assert isinstance(FlashingToolFactory.create_tool("r4_wifi"), BossacTool)
+    esp_tool = FlashingToolFactory.create_tool("esp32c3")
+    assert isinstance(esp_tool, EspTool)
+    assert esp_tool.chip == "esp32c3"
     assert FlashingToolFactory.create_tool("unknown") is None
 
 
@@ -143,6 +147,44 @@ def test_bossac_missing_firmware() -> None:
 
 def test_bossac_bad_port_raises_flashing_error(firmware: str) -> None:
     tool = BossacTool(bootloader_delay=0)
+    app_context = FakeAppContext()
+    with pytest.raises(FlashingError):
+        tool.flash("Darwin", "/dev/nonexistent-ayab-port", firmware, app_context)
+
+
+def test_esptool_flash(firmware: str) -> None:
+    with mock.patch("esptool.main") as main_mock:
+        EspTool(chip="esp32c3").flash("Darwin", "PORT", firmware, FakeAppContext())
+    main_mock.assert_called_once_with(
+        ["--chip", "esp32c3", "--port", "PORT", "write-flash", "0x0", firmware]
+    )
+
+
+def test_esptool_missing_firmware() -> None:
+    tool = EspTool(chip="esp32c3")
+    app_context = FakeAppContext()
+    with mock.patch("esptool.main") as main_mock:
+        with pytest.raises(FlashingError):
+            tool.flash("Darwin", "PORT", "/nonexistent.bin", app_context)
+    main_mock.assert_not_called()
+
+
+def test_esptool_system_exit_raises_flashing_error(firmware: str) -> None:
+    # Unmocked: esptool rejects the chip name by raising SystemExit
+    tool = EspTool(chip="not-a-chip")
+    app_context = FakeAppContext()
+    with pytest.raises(FlashingError) as exc_info:
+        tool.flash("Darwin", "PORT", firmware, app_context)
+    assert isinstance(exc_info.value.__cause__, SystemExit)
+
+
+def test_esptool_bad_port_without_streams(
+    firmware: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The standard streams are None in the packaged (windowed) app
+    monkeypatch.setattr("sys.stdout", None)
+    monkeypatch.setattr("sys.stderr", None)
+    tool = EspTool(chip="esp32c3")
     app_context = FakeAppContext()
     with pytest.raises(FlashingError):
         tool.flash("Darwin", "/dev/nonexistent-ayab-port", firmware, app_context)

@@ -22,6 +22,8 @@
 
 from __future__ import annotations
 from abc import ABC, abstractmethod
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from subprocess import check_output, CalledProcessError, STDOUT
 from typing import TYPE_CHECKING, Optional, Any
 import logging
@@ -47,35 +49,12 @@ class FlashingError(Exception):
 
 
 class FlashingTool(ABC):
-    """Abstract base class for flashing tools running an external executable.
-
-    The executables are bundled in `ayab/firmware/` as `<name>.exe` (Windows),
-    `<name>_mac` (macOS) and `<name>_linux` (Linux x86_64). On other Linux
-    architectures, the executable is looked up in PATH.
-    """
-
-    # Base name of the executable
-    name: str
-    # Timeout of the flashing command, in seconds
-    timeout: float = 10
+    """Abstract base class for flashing tools."""
 
     def __init__(self) -> None:
         self._logger = logging.getLogger(type(self).__name__)
 
     @abstractmethod
-    def generate_command(
-        self,
-        os_name: str,
-        port: str,
-        firmware_path: str,
-        app_context: AppContext,
-    ) -> Optional[str]:
-        """Build the flashing command line, or None if it cannot be run."""
-
-    @abstractmethod
-    def get_display_name(self) -> str:
-        """Get user-friendly name of the tool."""
-
     def flash(
         self,
         os_name: str,
@@ -94,6 +73,48 @@ class FlashingTool(ABC):
         Raises:
             FlashingError: if flashing failed (details are logged)
         """
+
+    @abstractmethod
+    def get_display_name(self) -> str:
+        """Get user-friendly name of the tool."""
+
+    def verify_firmware_path(self, firmware_path: str) -> bool:
+        """Verify that the firmware file exists and is valid."""
+        if not os.path.exists(firmware_path) or os.path.getsize(firmware_path) <= 0:
+            return False
+        return True
+
+
+class ExecutableFlashingTool(FlashingTool):
+    """Abstract base class for flashing tools running an external executable.
+
+    The executables are bundled in `ayab/firmware/` as `<name>.exe` (Windows),
+    `<name>_mac` (macOS) and `<name>_linux` (Linux x86_64). On other Linux
+    architectures, the executable is looked up in PATH.
+    """
+
+    # Base name of the executable
+    name: str
+    # Timeout of the flashing command, in seconds
+    timeout: float = 10
+
+    @abstractmethod
+    def generate_command(
+        self,
+        os_name: str,
+        port: str,
+        firmware_path: str,
+        app_context: AppContext,
+    ) -> Optional[str]:
+        """Build the flashing command line, or None if it cannot be run."""
+
+    def flash(
+        self,
+        os_name: str,
+        port: str,
+        firmware_path: str,
+        app_context: AppContext,
+    ) -> None:
         command = self.generate_command(os_name, port, firmware_path, app_context)
         if command is None:
             raise FlashingError(f"{self.name} not found or invalid firmware file")
@@ -111,12 +132,6 @@ class FlashingTool(ABC):
         except Exception as e:
             raise FlashingError(f"{self.name} failed: {e!r}") from e
         self._logger.debug("%s output: %r", self.name, output)
-
-    def verify_firmware_path(self, firmware_path: str) -> bool:
-        """Verify that the firmware file exists and is valid."""
-        if not os.path.exists(firmware_path) or os.path.getsize(firmware_path) <= 0:
-            return False
-        return True
 
     @staticmethod
     def is_bundled(os_name: str) -> bool:
@@ -143,7 +158,7 @@ class FlashingTool(ABC):
         return '"' + path + '"'
 
 
-class AvrDudeTool(FlashingTool):
+class AvrDudeTool(ExecutableFlashingTool):
     """Flashing tool for AVR microcontrollers (Arduino Uno, etc.)."""
 
     name = "avrdude"
@@ -190,7 +205,7 @@ class AvrDudeTool(FlashingTool):
         return "AVRDUDE"
 
 
-class BossacTool(FlashingTool):
+class BossacTool(ExecutableFlashingTool):
     """Flashing tool for the Renesas RA4M1 of the Arduino UNO R4 WiFi.
 
     Same procedure as the Arduino IDE (ArduinoCore-renesas, `unor4wifi`): a
@@ -255,6 +270,69 @@ class BossacTool(FlashingTool):
         return "BOSSAC"
 
 
+class EspTool(FlashingTool):
+    """Flashing tool for Espressif microcontrollers (ESP32-C3, etc.).
+
+    esptool is a Python dependency, called in-process: `python -m esptool`
+    cannot be used, because in the packaged app `sys.executable` is AYAB.
+
+    The firmware must be a merged image (bootloader, partition table and
+    application), as it is written at the start of the flash by default.
+    """
+
+    def __init__(self, chip: str, address: str = "0x0"):
+        """Initialize esptool.
+
+        Args:
+            chip: The esptool chip name (e.g., 'esp32c3')
+            address: The flash address to write the firmware to
+        """
+        super().__init__()
+        self.chip = chip
+        self.address = address
+
+    def generate_args(self, port: str, firmware_path: str) -> list[str]:
+        """Build the esptool command line arguments."""
+        return [
+            "--chip",
+            self.chip,
+            "--port",
+            port,
+            "write-flash",
+            self.address,
+            firmware_path,
+        ]
+
+    def flash(
+        self,
+        os_name: str,
+        port: str,
+        firmware_path: str,
+        app_context: AppContext,
+    ) -> None:
+        if not self.verify_firmware_path(firmware_path):
+            raise FlashingError("invalid firmware file")
+
+        args = self.generate_args(port, firmware_path)
+        self._logger.debug("Running: esptool %s", args)
+        # Besides logging the output, the redirection gives esptool valid
+        # streams: they are None in the packaged (windowed) app.
+        output = StringIO()
+        try:
+            with redirect_stdout(output), redirect_stderr(output):
+                import esptool  # slow to import, only needed here
+
+                esptool.main(args)
+        # esptool raises SystemExit on usage errors: it must not quit AYAB
+        except (Exception, SystemExit) as e:
+            self._logger.error("esptool output: %s", output.getvalue())
+            raise FlashingError(f"esptool failed: {e!r}") from e
+        self._logger.debug("esptool output: %s", output.getvalue())
+
+    def get_display_name(self) -> str:
+        return "esptool"
+
+
 class FlashingToolFactory:
     """Factory for creating flashing tool instances based on controller type."""
 
@@ -263,7 +341,7 @@ class FlashingToolFactory:
         """Create a flashing tool for the given controller type.
 
         Args:
-            controller_type: The controller identifier (e.g., 'uno', 'r4_wifi')
+            controller_type: The controller identifier (e.g., 'uno', 'esp32c3')
 
         Returns:
             A FlashingTool instance, or None if controller type is unknown
@@ -271,5 +349,6 @@ class FlashingToolFactory:
         controllers = {
             "uno": AvrDudeTool(device="atmega328p", programmer="arduino"),
             "r4_wifi": BossacTool(),
+            "esp32c3": EspTool(chip="esp32c3"),
         }
         return controllers.get(controller_type)

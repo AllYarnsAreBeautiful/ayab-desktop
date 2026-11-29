@@ -53,6 +53,7 @@ class FirmwareFlash(QDialog):
     controller_display_names = {
         "uno": "Arduino Uno R3",
         "r4_wifi": "Arduino Uno R4 WiFi",
+        "esp32c3": "ESP32-C3",
     }
 
     def __init__(self, parent: GuiMain):

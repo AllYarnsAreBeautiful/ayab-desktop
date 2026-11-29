@@ -80,8 +80,8 @@ runs:
           exit 1
         fi
 
-        # Download both Uno and R4 WiFi firmwares for Silverreed
-        for silverreed_firmware in firmware-uno.hex firmware-uno-r4-wifi.bin; do
+        # Download the Uno, R4 WiFi and ESP32-C3 firmwares for Silverreed
+        for silverreed_firmware in firmware-uno.hex firmware-uno-r4-wifi.bin firmware-esp32c3.bin; do
           silverreed_url=https://github.com/MathKnitting/silverreed-firmware/releases/download/$silverreed_tag/$silverreed_firmware
           curl --proto '=https' --fail --silent --show-error --location \
             -o "$firmware_dir/silverreed/$silverreed_firmware" "$silverreed_url"

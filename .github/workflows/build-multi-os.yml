@@ -154,6 +154,18 @@ jobs:
 
           python -m pip download --dest tmp-wheel/ --only-binary=:all: --platform=macosx_10_9_universal2 "$(grep websockets requirements.build.txt)"
 
+          # Native dependencies of esptool. `--no-deps`: cryptography depends on
+          # cffi, which has no universal2 wheel and is fused separately.
+          python -m pip download --no-deps --dest tmp-wheel/ --only-binary=:all: --platform=macosx_10_9_universal2 "$(grep ^cryptography= requirements.build.txt)"
+
+          python -m pip download --no-deps --only-binary=:all: --platform macosx_10_15_x86_64 "$(grep ^cffi= requirements.build.txt)"
+          python -m pip download --no-deps --only-binary=:all: --platform macosx_11_0_arm64 "$(grep ^cffi= requirements.build.txt)"
+          delocate-fuse cffi*arm* cffi*x86* -w tmp-wheel/
+
+          python -m pip download --no-deps --only-binary=:all: --platform macosx_10_15_x86_64 "$(grep ^PyYAML= requirements.build.txt)"
+          python -m pip download --no-deps --only-binary=:all: --platform macosx_11_0_arm64 "$(grep ^PyYAML= requirements.build.txt)"
+          delocate-fuse pyyaml*arm* pyyaml*x86* -w tmp-wheel/
+
           python -m pip install tmp-wheel/*.whl
 
           python -m pip install --no-binary charset_normalizer -r requirements.build.txt
