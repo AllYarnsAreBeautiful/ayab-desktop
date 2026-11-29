@@ -18,6 +18,8 @@
 #       Andreas Müller, Christian Gerbrandt
 #    https://github.com/AllYarnsAreBeautiful/ayab-desktop
 
+import sys
+import time
 from pathlib import Path
 from unittest import mock
 
@@ -28,7 +30,8 @@ from ..flashing_tool import (
     BossacTool,
     EspTool,
     FlashingError,
-    FlashingToolFactory,
+    create_tool,
+    is_valid_firmware,
 )
 
 
@@ -44,13 +47,21 @@ def firmware(tmp_path: Path) -> str:
     return str(path)
 
 
-def test_factory() -> None:
-    assert isinstance(FlashingToolFactory.create_tool("uno"), AvrDudeTool)
-    assert isinstance(FlashingToolFactory.create_tool("r4_wifi"), BossacTool)
-    esp_tool = FlashingToolFactory.create_tool("esp32c3")
+def test_create_tool() -> None:
+    assert isinstance(create_tool("uno"), AvrDudeTool)
+    assert isinstance(create_tool("r4_wifi"), BossacTool)
+    esp_tool = create_tool("esp32c3")
     assert isinstance(esp_tool, EspTool)
     assert esp_tool.chip == "esp32c3"
-    assert FlashingToolFactory.create_tool("unknown") is None
+    assert create_tool("unknown") is None
+
+
+def test_is_valid_firmware(firmware: str, tmp_path: Path) -> None:
+    empty = tmp_path / "empty.bin"
+    empty.touch()
+    assert is_valid_firmware(firmware)
+    assert not is_valid_firmware(str(empty))
+    assert not is_valid_firmware(str(tmp_path / "missing.bin"))
 
 
 @pytest.mark.parametrize(
@@ -60,9 +71,12 @@ def test_factory() -> None:
 def test_avrdude_bundled_command(os_name: str, binary: str, firmware: str) -> None:
     tool = AvrDudeTool(device="atmega328p", programmer="arduino")
     cmd = tool.generate_command(os_name, "PORT", firmware, FakeAppContext())
-    assert cmd is not None
-    assert cmd.startswith(f'"/res/ayab/firmware/{binary}" -p atmega328p')
-    assert '-C "/res/ayab/firmware/avrdude.conf"' in cmd
+    assert cmd == [
+        f"/res/ayab/firmware/{binary}",
+        *("-p", "atmega328p", "-c", "arduino", "-P", "PORT", "-b115200", "-D"),
+        f"-Uflash:w:{firmware}:i",
+        *("-C", "/res/ayab/firmware/avrdude.conf"),
+    ]
 
 
 def test_avrdude_linux_bundled(firmware: str) -> None:
@@ -70,8 +84,8 @@ def test_avrdude_linux_bundled(firmware: str) -> None:
     with mock.patch("platform.machine", return_value="x86_64"):
         cmd = tool.generate_command("Linux", "PORT", firmware, FakeAppContext())
     assert cmd is not None
-    assert cmd.startswith('"/res/ayab/firmware/avrdude_linux"')
-    assert '-C "/res/ayab/firmware/avrdude.conf"' in cmd
+    assert cmd[0] == "/res/ayab/firmware/avrdude_linux"
+    assert cmd[-2:] == ["-C", "/res/ayab/firmware/avrdude.conf"]
 
 
 def test_avrdude_linux_other_arch_uses_path(firmware: str) -> None:
@@ -82,7 +96,7 @@ def test_avrdude_linux_other_arch_uses_path(firmware: str) -> None:
     ):
         cmd = tool.generate_command("Linux", "PORT", firmware, FakeAppContext())
     assert cmd is not None
-    assert cmd.startswith('"/usr/bin/avrdude"')
+    assert cmd[0] == "/usr/bin/avrdude"
     assert "-C" not in cmd
 
 
@@ -103,23 +117,24 @@ def test_avrdude_linux_other_arch_missing(firmware: str) -> None:
 )
 def test_bossac_bundled_command(os_name: str, binary: str, firmware: str) -> None:
     cmd = BossacTool().generate_command(os_name, "PORT", firmware, FakeAppContext())
-    assert cmd == (
-        f'"/res/ayab/firmware/{binary}" --port="PORT" -U -e -w "{firmware}" -R'
-    )
+    assert cmd == [
+        f"/res/ayab/firmware/{binary}",
+        *("--port=PORT", "-U", "-e", "-w", firmware, "-R"),
+    ]
 
 
 def test_bossac_linux(firmware: str) -> None:
     with mock.patch("platform.machine", return_value="x86_64"):
         cmd = BossacTool().generate_command("Linux", "P", firmware, FakeAppContext())
     assert cmd is not None
-    assert cmd.startswith('"/res/ayab/firmware/bossac_linux"')
+    assert cmd[0] == "/res/ayab/firmware/bossac_linux"
     with (
         mock.patch("platform.machine", return_value="aarch64"),
         mock.patch("shutil.which", return_value="/usr/bin/bossac"),
     ):
         cmd = BossacTool().generate_command("Linux", "P", firmware, FakeAppContext())
     assert cmd is not None
-    assert cmd.startswith('"/usr/bin/bossac"')
+    assert cmd[0] == "/usr/bin/bossac"
 
 
 def test_bossac_flash_touches_then_runs(firmware: str) -> None:
@@ -127,22 +142,14 @@ def test_bossac_flash_touches_then_runs(firmware: str) -> None:
     calls: list[str] = []
     with (
         mock.patch("serial.Serial") as serial_mock,
-        mock.patch.object(tool, "_run", side_effect=lambda c: calls.append(c)),
+        mock.patch.object(tool, "_run", side_effect=lambda c: calls.append(c[0])),
     ):
         serial_mock.return_value.__enter__.side_effect = (
             lambda: calls.append("touch") or serial_mock.return_value
         )
         tool.flash("Darwin", "PORT", firmware, FakeAppContext())
     serial_mock.assert_called_once_with("PORT", 1200)
-    assert calls[0] == "touch"
-    assert calls[1].startswith('"/res/ayab/firmware/bossac_mac"')
-
-
-def test_bossac_missing_firmware() -> None:
-    tool = BossacTool()
-    app_context = FakeAppContext()
-    with pytest.raises(FlashingError):
-        tool.flash("Darwin", "PORT", "/nonexistent.bin", app_context)
+    assert calls == ["touch", "/res/ayab/firmware/bossac_mac"]
 
 
 def test_bossac_bad_port_raises_flashing_error(firmware: str) -> None:
@@ -152,21 +159,41 @@ def test_bossac_bad_port_raises_flashing_error(firmware: str) -> None:
         tool.flash("Darwin", "/dev/nonexistent-ayab-port", firmware, app_context)
 
 
+def test_bossac_disconnect_during_touch_raises_flashing_error(firmware: str) -> None:
+    tool = BossacTool(bootloader_delay=0)
+    app_context = FakeAppContext()
+    with mock.patch("serial.Serial") as serial_mock:
+        port = serial_mock.return_value.__enter__.return_value
+        # pyserial does not convert the OSError raised when setting DTR
+        type(port).dtr = mock.PropertyMock(side_effect=OSError("disconnected"))
+        with pytest.raises(FlashingError):
+            tool.flash("Darwin", "PORT", firmware, app_context)
+
+
+def test_run_errors_raise_flashing_error() -> None:
+    tool = BossacTool()
+    tool._run([sys.executable, "-c", ""])
+    with pytest.raises(FlashingError):
+        tool._run([sys.executable, "-c", "raise SystemExit(1)"])
+    with pytest.raises(FlashingError):
+        tool._run(["/nonexistent-ayab-tool"])
+
+
+def test_run_timeout_kills_the_tool() -> None:
+    tool = BossacTool()
+    tool.timeout = 0.5
+    start = time.monotonic()
+    with pytest.raises(FlashingError):
+        tool._run([sys.executable, "-c", "import time; time.sleep(30)"])
+    assert time.monotonic() - start < 10
+
+
 def test_esptool_flash(firmware: str) -> None:
     with mock.patch("esptool.main") as main_mock:
         EspTool(chip="esp32c3").flash("Darwin", "PORT", firmware, FakeAppContext())
     main_mock.assert_called_once_with(
         ["--chip", "esp32c3", "--port", "PORT", "write-flash", "0x0", firmware]
     )
-
-
-def test_esptool_missing_firmware() -> None:
-    tool = EspTool(chip="esp32c3")
-    app_context = FakeAppContext()
-    with mock.patch("esptool.main") as main_mock:
-        with pytest.raises(FlashingError):
-            tool.flash("Darwin", "PORT", "/nonexistent.bin", app_context)
-    main_mock.assert_not_called()
 
 
 def test_esptool_system_exit_raises_flashing_error(firmware: str) -> None:

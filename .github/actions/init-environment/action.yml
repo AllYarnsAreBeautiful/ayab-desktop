@@ -65,25 +65,21 @@ runs:
         # relative to the repository root
         firmware_file=ayab_monolithic_uno.hex
         url=https://github.com/AllYarnsAreBeautiful/ayab-firmware/releases/download/$match/$firmware_file
-        curl --proto '=https' --fail --silent --show-error --location \
+        curl --proto '=https' --retry 3 --fail --silent --show-error --location \
           -o "$firmware_dir/brother/$firmware_file" "$url"
         if [[ ! -s "$firmware_dir/brother/$firmware_file" ]]; then
           echo "Error: could not download Brother firmware release matching manifest" >&2
           exit 1
         fi
 
-        # Download Silverreed firmwares from MathKnitting/silverreed-firmware (latest release)
-        silverreed_tag=$(curl -s https://api.github.com/repos/MathKnitting/silverreed-firmware/releases/latest | grep '"tag_name"' | sed -E 's/.*"([^"]+)".*/\1/')
-        echo "silverreed_tag=$silverreed_tag"
-        if [[ -z "$silverreed_tag" ]]; then
-          echo "Error: could not find the latest Silverreed firmware release" >&2
-          exit 1
-        fi
+        # Download Silverreed firmwares from MathKnitting/silverreed-firmware
+        # Pinned release: keep in sync with the versions in firmware.json
+        silverreed_tag=v1.5.0
 
         # Download the Uno, R4 WiFi and ESP32-C3 firmwares for Silverreed
         for silverreed_firmware in firmware-uno.hex firmware-uno-r4-wifi.bin firmware-esp32c3.bin; do
           silverreed_url=https://github.com/MathKnitting/silverreed-firmware/releases/download/$silverreed_tag/$silverreed_firmware
-          curl --proto '=https' --fail --silent --show-error --location \
+          curl --proto '=https' --retry 3 --fail --silent --show-error --location \
             -o "$firmware_dir/silverreed/$silverreed_firmware" "$silverreed_url"
           if [[ ! -s "$firmware_dir/silverreed/$silverreed_firmware" ]]; then
             echo "Error: could not download Silverreed firmware: $silverreed_firmware" >&2

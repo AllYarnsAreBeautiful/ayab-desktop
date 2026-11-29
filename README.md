@@ -23,8 +23,9 @@ After cloning the repo and installing the development dependencies, you should r
         Linux
     </summary>
 
-avrdude, used to flash the firmware, is bundled for x86_64; on other architectures
-(e.g. ARM), it has to be available on your system.
+The tools used to flash the firmware are bundled for x86_64. On other architectures
+(e.g. ARM), they have to be available in your PATH: avrdude for the Arduino Uno R3, and
+[Arduino's fork of bossac](https://github.com/arduino/BOSSA) for the Arduino Uno R4 WiFi.
 To build or run the application, you will also need the system libraries required by Qt 6; installing the Qt 6 development tools is a concise (if heavy-handed) way of bringing in these dependencies.
 
 #### Debian/Ubuntu

@@ -24,12 +24,19 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
-from subprocess import check_output, CalledProcessError, STDOUT
-from typing import TYPE_CHECKING, Optional, Any
+from subprocess import (
+    check_output,
+    CalledProcessError,
+    DEVNULL,
+    STDOUT,
+    TimeoutExpired,
+)
+from typing import TYPE_CHECKING, Any, Callable, Optional
 import logging
 import os
 import platform
 import shutil
+import subprocess
 import time
 
 import serial
@@ -46,6 +53,11 @@ else:
 
 class FlashingError(Exception):
     """Raised when flashing a firmware fails."""
+
+
+def is_valid_firmware(firmware_path: str) -> bool:
+    """Whether the firmware file exists and is not empty."""
+    return os.path.exists(firmware_path) and os.path.getsize(firmware_path) > 0
 
 
 class FlashingTool(ABC):
@@ -74,16 +86,6 @@ class FlashingTool(ABC):
             FlashingError: if flashing failed (details are logged)
         """
 
-    @abstractmethod
-    def get_display_name(self) -> str:
-        """Get user-friendly name of the tool."""
-
-    def verify_firmware_path(self, firmware_path: str) -> bool:
-        """Verify that the firmware file exists and is valid."""
-        if not os.path.exists(firmware_path) or os.path.getsize(firmware_path) <= 0:
-            return False
-        return True
-
 
 class ExecutableFlashingTool(FlashingTool):
     """Abstract base class for flashing tools running an external executable.
@@ -105,8 +107,11 @@ class ExecutableFlashingTool(FlashingTool):
         port: str,
         firmware_path: str,
         app_context: AppContext,
-    ) -> Optional[str]:
-        """Build the flashing command line, or None if it cannot be run."""
+    ) -> Optional[list[str]]:
+        """Build the flashing command, or None if the executable is not found."""
+
+    def prepare(self, port: str) -> None:
+        """Hook run before the flashing command."""
 
     def flash(
         self,
@@ -117,19 +122,26 @@ class ExecutableFlashingTool(FlashingTool):
     ) -> None:
         command = self.generate_command(os_name, port, firmware_path, app_context)
         if command is None:
-            raise FlashingError(f"{self.name} not found or invalid firmware file")
+            raise FlashingError(f"{self.name} not found")
+        self.prepare(port)
         self._run(command)
 
-    def _run(self, command: str) -> None:
+    def _run(self, command: list[str]) -> None:
         self._logger.debug("Running: %s", command)
         try:
+            # No shell: on timeout, it would be killed instead of the tool
             output = check_output(
-                command, stderr=STDOUT, timeout=self.timeout, shell=True
+                command,
+                stdin=DEVNULL,
+                stderr=STDOUT,
+                timeout=self.timeout,
+                # Do not open a console window on Windows
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
-        except CalledProcessError as e:
+        except (CalledProcessError, TimeoutExpired) as e:
             self._logger.error("%s output: %r", self.name, e.output)
             raise FlashingError(f"{self.name} failed: {e}") from e
-        except Exception as e:
+        except OSError as e:
             raise FlashingError(f"{self.name} failed: {e!r}") from e
         self._logger.debug("%s output: %r", self.name, output)
 
@@ -141,21 +153,16 @@ class ExecutableFlashingTool(FlashingTool):
         return os_name in ("Windows", "Darwin")
 
     def _get_tool_path(self, os_name: str, app_context: AppContext) -> Optional[str]:
-        """Get the quoted path to the executable, or None if not found."""
-        suffixes = {"Windows": ".exe", "Darwin": "_mac", "Linux": "_linux"}
+        """Get the path to the executable, or None if not found."""
         if self.is_bundled(os_name):
-            path = app_context.get_resource(
+            suffixes = {"Windows": ".exe", "Darwin": "_mac", "Linux": "_linux"}
+            return app_context.get_resource(
                 f"ayab/firmware/{self.name}{suffixes[os_name]}"
             )
-        elif os_name == "Linux":
+        if os_name == "Linux":
             # No bundled executable for this architecture: look in PATH
-            found = shutil.which(self.name)
-            if found is None:
-                return None
-            path = found
-        else:
-            return None
-        return '"' + path + '"'
+            return shutil.which(self.name)
+        return None
 
 
 class AvrDudeTool(ExecutableFlashingTool):
@@ -180,29 +187,21 @@ class AvrDudeTool(ExecutableFlashingTool):
         port: str,
         firmware_path: str,
         app_context: AppContext,
-    ) -> Optional[str]:
+    ) -> Optional[list[str]]:
         tool_path = self._get_tool_path(os_name, app_context)
-        if not tool_path:
+        if tool_path is None:
             return None
 
-        if not self.verify_firmware_path(firmware_path):
-            return None
-
-        exec_command = (
-            f"{tool_path} -p {self.device} -c {self.programmer} -P {port} -b115200"
-            + f' -D -Uflash:w:"{firmware_path}":i '
-        )
+        command = [tool_path, "-p", self.device, "-c", self.programmer]
+        command += ["-P", port, "-b115200", "-D", f"-Uflash:w:{firmware_path}:i"]
 
         # The bundled binaries (all the same avrdude version) share one config
         # file; a system avrdude found in PATH uses its own.
         if self.is_bundled(os_name):
             conf_path = app_context.get_resource("ayab/firmware/avrdude.conf")
-            exec_command += f' -C "{conf_path}"'
+            command += ["-C", conf_path]
 
-        return exec_command
-
-    def get_display_name(self) -> str:
-        return "AVRDUDE"
+        return command
 
 
 class BossacTool(ExecutableFlashingTool):
@@ -233,29 +232,17 @@ class BossacTool(ExecutableFlashingTool):
         port: str,
         firmware_path: str,
         app_context: AppContext,
-    ) -> Optional[str]:
+    ) -> Optional[list[str]]:
         tool_path = self._get_tool_path(os_name, app_context)
-        if not tool_path:
+        if tool_path is None:
             return None
 
-        if not self.verify_firmware_path(firmware_path):
-            return None
+        return [tool_path, f"--port={port}", "-U", "-e", "-w", firmware_path, "-R"]
 
-        return f'{tool_path} --port="{port}" -U -e -w "{firmware_path}" -R'
-
-    def flash(
-        self,
-        os_name: str,
-        port: str,
-        firmware_path: str,
-        app_context: AppContext,
-    ) -> None:
-        command = self.generate_command(os_name, port, firmware_path, app_context)
-        if command is None:
-            raise FlashingError("bossac not found or invalid firmware file")
+    def prepare(self, port: str) -> None:
+        """Enter the bootloader."""
         self.touch_1200bps(port)
         time.sleep(self.bootloader_delay)
-        self._run(command)
 
     def touch_1200bps(self, port: str) -> None:
         """Open and close the port at 1200 bps to enter the bootloader."""
@@ -263,11 +250,10 @@ class BossacTool(ExecutableFlashingTool):
         try:
             with serial.Serial(port, 1200) as s:
                 s.dtr = False
-        except serial.SerialException as e:
+        # Not only SerialException: pyserial lets OSError and termios.error
+        # through, e.g. if the board disconnects during the touch
+        except Exception as e:
             raise FlashingError(f"1200 bps touch on {port} failed: {e}") from e
-
-    def get_display_name(self) -> str:
-        return "BOSSAC"
 
 
 class EspTool(FlashingTool):
@@ -310,9 +296,6 @@ class EspTool(FlashingTool):
         firmware_path: str,
         app_context: AppContext,
     ) -> None:
-        if not self.verify_firmware_path(firmware_path):
-            raise FlashingError("invalid firmware file")
-
         args = self.generate_args(port, firmware_path)
         self._logger.debug("Running: esptool %s", args)
         # Besides logging the output, the redirection gives esptool valid
@@ -329,26 +312,16 @@ class EspTool(FlashingTool):
             raise FlashingError(f"esptool failed: {e!r}") from e
         self._logger.debug("esptool output: %s", output.getvalue())
 
-    def get_display_name(self) -> str:
-        return "esptool"
+
+# Flashing tools by controller key (see `firmware.json`)
+_TOOLS: dict[str, Callable[[], FlashingTool]] = {
+    "uno": lambda: AvrDudeTool(device="atmega328p", programmer="arduino"),
+    "r4_wifi": BossacTool,
+    "esp32c3": lambda: EspTool(chip="esp32c3"),
+}
 
 
-class FlashingToolFactory:
-    """Factory for creating flashing tool instances based on controller type."""
-
-    @staticmethod
-    def create_tool(controller_type: str) -> Optional[FlashingTool]:
-        """Create a flashing tool for the given controller type.
-
-        Args:
-            controller_type: The controller identifier (e.g., 'uno', 'esp32c3')
-
-        Returns:
-            A FlashingTool instance, or None if controller type is unknown
-        """
-        controllers = {
-            "uno": AvrDudeTool(device="atmega328p", programmer="arduino"),
-            "r4_wifi": BossacTool(),
-            "esp32c3": EspTool(chip="esp32c3"),
-        }
-        return controllers.get(controller_type)
+def create_tool(controller_key: str) -> Optional[FlashingTool]:
+    """Create the flashing tool for a controller, or None if it is unknown."""
+    tool = _TOOLS.get(controller_key)
+    return tool() if tool else None
