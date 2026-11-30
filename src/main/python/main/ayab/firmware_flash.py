@@ -140,6 +140,10 @@ class FirmwareFlash(QDialog):
 
     def firmware_selected(self) -> None:
         """Signal on firmware_list selection changed."""
+        self.update_flash_availability()
+
+    def update_flash_availability(self) -> None:
+        """Enable Flash only with a selected firmware and a valid port."""
         firmware_name = self.__selected_data(self.ui.firmware_list)
         self.ui.flash_firmware.setEnabled(
             firmware_name is not None and self.valid_port()
@@ -150,6 +154,7 @@ class FirmwareFlash(QDialog):
 
     def port_selected(self) -> None:
         self.port = self.ui.port_combo_box.currentText()
+        self.update_flash_availability()
 
     def clean_controller_list(self) -> None:
         self.ui.controller_list.clear()
@@ -187,7 +192,7 @@ class FirmwareFlash(QDialog):
         self.ui.flash_firmware.setEnabled(False)
         self.__logger.debug("port " + str(self.port))
         if not self._flash(platform.system(), controller_key, firmware_name):
-            self.ui.flash_firmware.setEnabled(True)
+            self.update_flash_availability()
             return False
         self.__logger.info("Flashing done!")
         utils.display_blocking_popup(

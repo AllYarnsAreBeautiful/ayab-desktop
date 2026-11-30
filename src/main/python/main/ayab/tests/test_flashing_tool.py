@@ -24,11 +24,13 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+import serial
 
 from ..flashing_tool import (
     AvrDudeTool,
     BossacTool,
     EspTool,
+    ExecutableFlashingTool,
     FlashingError,
     create_tool,
     is_valid_firmware,
@@ -155,19 +157,61 @@ def test_bossac_flash_touches_then_runs(firmware: str) -> None:
 def test_bossac_bad_port_raises_flashing_error(firmware: str) -> None:
     tool = BossacTool(bootloader_delay=0)
     app_context = FakeAppContext()
-    with pytest.raises(FlashingError):
-        tool.flash("Darwin", "/dev/nonexistent-ayab-port", firmware, app_context)
+    error = serial.SerialException("cannot open port")
+    with (
+        mock.patch("serial.Serial", side_effect=error),
+        mock.patch.object(tool, "_run") as run_mock,
+    ):
+        with pytest.raises(FlashingError) as exc_info:
+            tool.flash("Darwin", "PORT", firmware, app_context)
+    assert exc_info.value.__cause__ is error
+    run_mock.assert_not_called()
 
 
 def test_bossac_disconnect_during_touch_raises_flashing_error(firmware: str) -> None:
     tool = BossacTool(bootloader_delay=0)
     app_context = FakeAppContext()
-    with mock.patch("serial.Serial") as serial_mock:
-        port = serial_mock.return_value.__enter__.return_value
-        # pyserial does not convert the OSError raised when setting DTR
-        type(port).dtr = mock.PropertyMock(side_effect=OSError("disconnected"))
-        with pytest.raises(FlashingError):
+    # pyserial does not convert the OSError raised when setting DTR
+    error = OSError("disconnected")
+    with (
+        mock.patch("serial.Serial") as serial_mock,
+        mock.patch.object(tool, "_run") as run_mock,
+    ):
+        context = serial_mock.return_value
+        context.__exit__.return_value = False  # do not swallow the error
+        port = context.__enter__.return_value
+        type(port).dtr = mock.PropertyMock(side_effect=error)
+        with pytest.raises(FlashingError) as exc_info:
             tool.flash("Darwin", "PORT", firmware, app_context)
+    assert exc_info.value.__cause__ is error
+    run_mock.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "controller,missing",
+    [("uno", "avrdude_mac"), ("uno", "avrdude.conf"), ("r4_wifi", "bossac_mac")],
+)
+def test_missing_resource_raises_flashing_error(
+    controller: str, missing: str, firmware: str
+) -> None:
+    def get_resource(path: str) -> str:
+        # Like fbs
+        if path.endswith(missing):
+            raise FileNotFoundError(path)
+        return path
+
+    tool = create_tool(controller)
+    assert isinstance(tool, ExecutableFlashingTool)
+    app_context = mock.Mock(get_resource=get_resource)
+    with (
+        mock.patch.object(tool, "prepare") as prepare_mock,
+        mock.patch.object(tool, "_run") as run_mock,
+    ):
+        with pytest.raises(FlashingError) as exc_info:
+            tool.flash("Darwin", "PORT", firmware, app_context)
+    assert isinstance(exc_info.value.__cause__, FileNotFoundError)
+    prepare_mock.assert_not_called()
+    run_mock.assert_not_called()
 
 
 def test_run_errors_raise_flashing_error() -> None:
@@ -205,12 +249,26 @@ def test_esptool_system_exit_raises_flashing_error(firmware: str) -> None:
     assert isinstance(exc_info.value.__cause__, SystemExit)
 
 
-def test_esptool_bad_port_without_streams(
+def test_esptool_has_streams_in_windowed_app(
     firmware: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The standard streams are None in the packaged (windowed) app
     monkeypatch.setattr("sys.stdout", None)
     monkeypatch.setattr("sys.stderr", None)
+
+    def use_streams(args: list[str]) -> None:
+        # Fails if a stream is None, which `flash` turns into a FlashingError
+        for stream in (sys.stdout, sys.stderr):
+            stream.write("output")
+            stream.flush()
+
+    with mock.patch("esptool.main", side_effect=use_streams) as main_mock:
+        EspTool(chip="esp32c3").flash("Darwin", "PORT", firmware, FakeAppContext())
+    main_mock.assert_called_once()
+
+
+def test_esptool_bad_port_raises_flashing_error(firmware: str) -> None:
+    # Unmocked: esptool cannot open the port
     tool = EspTool(chip="esp32c3")
     app_context = FakeAppContext()
     with pytest.raises(FlashingError):

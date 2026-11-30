@@ -47,8 +47,17 @@ def qt_app() -> Iterator[QCoreApplication]:
 def dialog(qt_app: QCoreApplication) -> FirmwareFlash:
     app_context = SimpleNamespace(get_resource=lambda path: str(RESOURCES / path))
     dialog = FirmwareFlash(cast(Any, SimpleNamespace(app_context=app_context)))
-    dialog.port = "PORT"
+    dialog.ui.port_combo_box.addItem("PORT")
     return dialog
+
+
+def reopen(dialog: FirmwareFlash, ports: list[str]) -> None:
+    """Close the dialog like the Esc key, then open it with these ports."""
+    dialog.reject()
+    with mock.patch.object(
+        utils, "get_serial_ports", return_value=[(port,) for port in ports]
+    ):
+        dialog.open()
 
 
 def test_initial_machine_controllers_are_loaded(dialog: FirmwareFlash) -> None:
@@ -99,3 +108,28 @@ def test_flash_selected_firmware_twice(dialog: FirmwareFlash) -> None:
             assert not ui.flash_firmware.isEnabled()
     expected = mock.call("Darwin", "esp32c3", "silverreed/firmware-esp32c3.bin")
     assert flash_mock.call_args_list == [expected, expected]
+
+
+def test_reopening_updates_flash_availability(dialog: FirmwareFlash) -> None:
+    ui = dialog.ui
+    ui.controller_list.setCurrentRow(0)
+    ui.firmware_list.setCurrentRow(0)
+    assert ui.flash_firmware.isEnabled()
+
+    # The selection is kept, but the board was unplugged, then plugged again
+    reopen(dialog, [])
+    assert len(ui.firmware_list.selectedItems()) == 1
+    assert not ui.flash_firmware.isEnabled()
+    reopen(dialog, ["PORT"])
+    assert len(ui.firmware_list.selectedItems()) == 1
+    assert ui.flash_firmware.isEnabled()
+    dialog.reject()
+
+
+def test_flash_can_be_retried_after_failure(dialog: FirmwareFlash) -> None:
+    ui = dialog.ui
+    ui.controller_list.setCurrentRow(0)
+    ui.firmware_list.setCurrentRow(0)
+    with mock.patch.object(dialog, "_flash", return_value=False):
+        assert not dialog.execute_flash_command()
+    assert ui.flash_firmware.isEnabled()

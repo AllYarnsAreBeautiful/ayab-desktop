@@ -120,7 +120,10 @@ class ExecutableFlashingTool(FlashingTool):
         firmware_path: str,
         app_context: AppContext,
     ) -> None:
-        command = self.generate_command(os_name, port, firmware_path, app_context)
+        try:
+            command = self.generate_command(os_name, port, firmware_path, app_context)
+        except FileNotFoundError as e:  # raised by get_resource()
+            raise FlashingError(f"{self.name}: missing resource: {e}") from e
         if command is None:
             raise FlashingError(f"{self.name} not found")
         self.prepare(port)
