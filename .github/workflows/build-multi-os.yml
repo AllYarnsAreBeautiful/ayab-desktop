@@ -4,10 +4,9 @@
 # The build runs on every push and pull request; release builds are
 # started by the Release workflow (release.yml), which calls this one with
 # the tag it just created, or by pushing a version tag by hand.
-# Release assets are also uploaded as workflow
-# artifacts, so that they are still available
-# for test releases after the release and its
-# tag have been deleted.
+# The packages are also uploaded as workflow
+# artifacts, so that every build can be tested
+# without a release.
 #
 # Script adapted from https://github.com/trappitsch/fbs-release-github-actions
 #

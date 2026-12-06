@@ -1,11 +1,10 @@
 # Automated releases with semantic-release (configuration: release.config.mjs).
 #
-# On every push to main (production) or to a next/<feature> branch (prereleases
-# named after the branch, e.g. next/multi-color -> 1.2.0-multi-color.1), the Conventional Commits merged since the last release tag
-# decide whether a release is made and which version it gets:
-#   fix: -> patch, feat: -> minor, "!" or "BREAKING CHANGE:" -> major.
+# On every push to main, the Conventional Commits merged since the last release
+# tag decide whether a release is made and which version it gets:
+#   fix:, perf:, revert: -> patch, feat: -> minor, "!" or "BREAKING CHANGE:" -> major.
 # A release:
-#   - on main only, prepends its notes to CHANGELOG.md and commits it,
+#   - prepends its notes to CHANGELOG.md and commits it,
 #   - tags the release commit with the bare version (e.g. 1.1.0, like the earlier tags),
 #   - creates a draft GitHub release,
 #   - builds the Windows, macOS and Linux packages and attaches them to it.
@@ -13,6 +12,9 @@
 #
 # A tag pushed with GITHUB_TOKEN does not trigger other workflows, which is
 # why the build is called from here instead of on the tag push.
+#
+# Run by hand with a tag, it resumes a release that failed after pushing its
+# tag (see the resume job).
 
 name: Release
 
@@ -20,10 +22,17 @@ on:
   push:
     branches:
       - main
-      - next/**
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of a release to resume (see the resume job)"
+        required: true
+        type: string
 
 permissions: {}
 
+# One release at a time: the running one is never cancelled. A pending run is
+# replaced by a newer one, which releases the commits of both.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -31,6 +40,7 @@ concurrency:
 jobs:
   release:
     name: Semantic release
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
       contents: write # push the changelog commit and the tag, create the release
@@ -52,33 +62,58 @@ jobs:
           cache: npm
 
       - name: Install release tooling
-        run: npm ci
+        # --ignore-scripts: no package lifecycle script is run (none is needed)
+        run: npm ci --ignore-scripts
 
       - name: Run semantic-release
+        id: tag
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx semantic-release
+        # Writes the tag of the release made, if any, to the step outputs
+        run: node .github/scripts/semantic-release.mjs
 
-      - name: Get the new release tag
-        id: tag
+  # Recovery: semantic-release pushes the tag before it creates the GitHub
+  # release, and a run that fails in between is not retried by the next one
+  # (the tag already marks that version as released). Run this workflow by hand
+  # with that tag to create its draft release if it is missing and build its
+  # packages.
+  resume:
+    name: Resume a release
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # create the draft release
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - name: Create the draft release if it is missing
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
         run: |
-          # semantic-release tags HEAD (on main, the changelog commit it made);
-          # no tag means that no release was needed.
-          tag=$(git tag --points-at HEAD | grep -E '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+\.[0-9]+)?$' | head -n 1 || true)
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          if [[ -n "$tag" ]]; then
-            echo "Released $tag" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "No release" >> "$GITHUB_STEP_SUMMARY"
+          if [[ ! "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG is not a release tag (e.g. 1.2.0)"
+            exit 1
           fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "The release $TAG exists" >> "$GITHUB_STEP_SUMMARY"
+          else
+            # --verify-tag: fail if the tag was not pushed
+            gh release create "$TAG" --draft --verify-tag --generate-notes
+            echo "Created the draft release $TAG" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build release packages
-    needs: release
-    if: needs.release.outputs.tag != ''
+    needs: [release, resume]
+    # One of release and resume is skipped: run on the tag of the other one
+    if: ${{ !cancelled() && (needs.release.outputs.tag != '' || needs.resume.outputs.tag != '') }}
     permissions:
       contents: write # attach the packages to the release
     uses: ./.github/workflows/build-multi-os.yml
     with:
-      tag: ${{ needs.release.outputs.tag }}
+      tag: ${{ needs.release.outputs.tag || needs.resume.outputs.tag }}
     secrets: inherit # Apple signing and notarization

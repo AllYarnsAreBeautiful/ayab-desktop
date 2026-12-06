@@ -10,7 +10,7 @@ outputs:
     description: "'true' if the current ref is a release tag (matches semver pattern)"
     value: ${{steps.vars.outputs.do-release}}
   tag:
-    description: "Current Git tag from git describe"
+    description: "The release-tag input if given, else the current Git tag from git describe"
     value: ${{steps.vars.outputs.tag}}
   python-minor:
     description: "Python version without patch number (e.g. 3.11)"
@@ -37,7 +37,9 @@ runs:
             echo "do-release=true" >> $GITHUB_OUTPUT
         fi
         echo "sha-short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
-        echo "tag=$(git describe --tags)" >> $GITHUB_OUTPUT
+        # The release tag, when given, wins over git describe: an annotated tag
+        # (e.g. a test tag) on the same commit would be preferred by git describe.
+        echo "tag=${RELEASE_TAG:-$(git describe --tags)}" >> $GITHUB_OUTPUT
         echo "python-minor=$(echo '${{steps.py.outputs.python-version}}' | sed -e 's/\.[^.]*$//')" >> $GITHUB_OUTPUT
         echo "python-appimage=python${{steps.py.outputs.python-version}}-cp311-cp311-manylinux_2_28_x86_64.AppImage" >> $GITHUB_OUTPUT
 

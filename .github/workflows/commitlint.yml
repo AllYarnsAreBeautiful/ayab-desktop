@@ -28,10 +28,12 @@ jobs:
           cache: npm
 
       - name: Install commitlint
-        run: npm ci
+        # --ignore-scripts: no package lifecycle script is run (none is needed)
+        run: npm ci --ignore-scripts
 
       - name: Lint the pull request commits
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: npx commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose
+        # The locked binary, not npx, which could download a package
+        run: ./node_modules/.bin/commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose

@@ -14,7 +14,7 @@ We use github to host code, to track issues and feature requests, as well as acc
 ## We Use [Github Flow](https://docs.github.com/en/get-started/quickstart/github-flow), So All Code Changes Happen Through Pull Requests
 Pull requests are the best way to propose changes to the codebase (we use [Github Flow](https://docs.github.com/en/get-started/quickstart/github-flow)). We actively welcome your pull requests:
 
-1. Fork the repo and create your branch from `main` (bug fixes and small features), or from the `next/<feature>` branch of a big upcoming feature (released as prereleases first); open the pull request against the same branch. See the [branching model](README.md#branching-model).
+1. Fork the repo and create your branch from `main`; open the pull request against `main`. See the [branching model](README.md#branching-model).
 2. If you've added code that should be tested, add tests.
 3. If you've changed APIs, update the documentation.
 4. Ensure the test suite passes.
@@ -22,7 +22,7 @@ Pull requests are the best way to propose changes to the codebase (we use [Githu
 6. Issue that pull request!
 
 ## Write Commit Messages Following Conventional Commits
-Releases are automated: when a pull request is merged into `main` (or into a `next/<feature>` branch, for prereleases), the version number, the release tag and the [changelog](CHANGELOG.md) are derived from the commit messages by [semantic-release](https://semantic-release.gitbook.io). Commit messages must therefore follow [Conventional Commits](https://www.conventionalcommits.org); this is checked on every pull request by [commitlint](https://commitlint.js.org) (rules in `commitlint.config.mjs`).
+Releases are automated: when a pull request is merged into `main`, the version number and the release tag are derived from the commit messages by [semantic-release](https://semantic-release.gitbook.io), and so is the [changelog](CHANGELOG.md). Commit messages must therefore follow [Conventional Commits](https://www.conventionalcommits.org); this is checked on every pull request by [commitlint](https://commitlint.js.org) (rules in `commitlint.config.mjs`).
 
 ```
 <type>(<optional scope>): <description>
@@ -37,17 +37,22 @@ Releases are automated: when a pull request is merged into `main` (or into a `ne
 | `fix` | a bug fix | patch (1.1.0 → 1.1.1) |
 | `feat` | a new feature | minor (1.1.0 → 1.2.0) |
 | `perf` | a performance improvement | patch |
-| `docs`, `style`, `refactor`, `test`, `build`, `ci`, `chore`, `revert` | everything else | none |
+| `revert` | reverting an earlier commit (`revert: ...`, or the `Revert "..."` message of `git revert`) | patch |
+| `docs`, `style`, `refactor`, `test`, `build`, `ci`, `chore` | everything else | none |
 
 A breaking change (`feat!: ...`, or a `BREAKING CHANGE: ...` footer) makes a major release (1.1.0 → 2.0.0).
 
 Examples: `fix(firmware): retry the upload after a timeout`, `feat(patterns): add the Silver Reed stitch world patterns`.
 
-To check your commits before opening a pull request (needs Node.js 24):
+To check your commits before opening a pull request (needs Node.js 24), give the `main` branch of the AYAB repository as `--from` (here through the `upstream` remote): only the commits that are not on it are checked, as in the CI.
 
 ```bash
-npm ci
-npx commitlint --from origin/main --to HEAD
+# Once, if your clone has no upstream remote yet (e.g. a clone of your fork)
+git remote add upstream https://github.com/AllYarnsAreBeautiful/ayab-desktop.git
+
+git fetch upstream
+npm ci --ignore-scripts
+./node_modules/.bin/commitlint --from upstream/main --to HEAD
 ```
 
 Each release is created as a draft on GitHub, with the Windows, macOS and Linux packages attached; a maintainer publishes it after checking it.
