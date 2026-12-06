@@ -14,7 +14,7 @@ We use github to host code, to track issues and feature requests, as well as acc
 ## We Use [Github Flow](https://docs.github.com/en/get-started/quickstart/github-flow), So All Code Changes Happen Through Pull Requests
 Pull requests are the best way to propose changes to the codebase (we use [Github Flow](https://docs.github.com/en/get-started/quickstart/github-flow)). We actively welcome your pull requests:
 
-1. Fork the repo and create your branch from `main` (for issues concerning the current release of the software) or from `x.x.x-dev` (for issues concerning the current development branch of the software).
+1. Fork the repo and create your branch from `main` (bug fixes and small features), or from the `next/<feature>` branch of a big upcoming feature (released as prereleases first); open the pull request against the same branch. See the [branching model](README.md#branching-model).
 2. If you've added code that should be tested, add tests.
 3. If you've changed APIs, update the documentation.
 4. Ensure the test suite passes.
@@ -22,7 +22,7 @@ Pull requests are the best way to propose changes to the codebase (we use [Githu
 6. Issue that pull request!
 
 ## Write Commit Messages Following Conventional Commits
-Releases are automated: when a pull request is merged into `main`, the version number, the release tag and the [changelog](CHANGELOG.md) are derived from the commit messages by [semantic-release](https://semantic-release.gitbook.io). Commit messages must therefore follow [Conventional Commits](https://www.conventionalcommits.org); this is checked on every pull request by [commitlint](https://commitlint.js.org) (rules in `commitlint.config.mjs`).
+Releases are automated: when a pull request is merged into `main` (or into a `next/<feature>` branch, for prereleases), the version number, the release tag and the [changelog](CHANGELOG.md) are derived from the commit messages by [semantic-release](https://semantic-release.gitbook.io). Commit messages must therefore follow [Conventional Commits](https://www.conventionalcommits.org); this is checked on every pull request by [commitlint](https://commitlint.js.org) (rules in `commitlint.config.mjs`).
 
 ```
 <type>(<optional scope>): <description>

@@ -7,7 +7,20 @@ For information on how to install the release version of the software, see
 
 ## Branching Model
 
-**Development of the latest and upcoming features happens on the 'main' branch.** For each major release, a dedicated maintenance branch is created to manage bug fixes, security patches, and backporting for that specific release. These branches follow the naming convention <version>-maint (e.g. *0.95-maint*). This approach allows us to continue forward development while ensuring stability and long-term support for previous versions.
+| Branch | Purpose | Releases |
+|---|---|---|
+| `main` | Production: the released version, plus the fixes and small features that are ready for the next release | Every merge with a `fix`/`feat` commit makes a release (`1.2.0`) |
+| `next/<feature>` (e.g. `next/multi-color`) | One branch per big upcoming feature that needs a test period before going to production | Every merge with a `fix`/`feat` commit makes a prerelease named after the branch (`1.3.0-multi-color.1`, `.2`...) |
+| `feat/...`, `fix/...`, `chore/...` | Work in progress, merged through pull requests | None; the packages built by the CI for each push can be downloaded from the workflow run |
+| `<version>-maint` (e.g. *0.95-maint*) | Bug fixes, security patches and backports for an older release | Not automated |
+
+- Fixes and small features: branch off `main` and open the pull request against `main`.
+- Big features: a maintainer creates a `next/<feature>` branch from `main`; work on the feature is merged into it through pull requests.
+  Use lowercase letters, digits and hyphens in `<feature>` (other characters are turned into hyphens in the version), and do not create a branch named just `next`: git cannot have both `next` and `next/...` branches.
+- A `next/<feature>` branch is regularly updated from `main` (merge `main` into it), so that it contains the latest fixes.
+- When the feature is ready, its branch is merged into `main` with a **merge commit**; this releases the final version (e.g. `1.3.0`), whose changelog lists everything that went through the branch. The branch can then be deleted.
+
+Versions are computed from the commit messages, which follow [Conventional Commits](https://www.conventionalcommits.org): see [Releases](#releases) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Running from Source & Development
 
@@ -135,13 +148,13 @@ Finally, you can start AYAB with
 
 ### Releases
 
-Releases are automated with [semantic-release](https://semantic-release.gitbook.io) (workflow `.github/workflows/release.yml`, configuration `.releaserc.json`). When pull requests are merged into `main`, their [Conventional Commits](https://www.conventionalcommits.org) decide whether a new version is released and its number (`fix` → patch, `feat` → minor, breaking change → major; see [CONTRIBUTING.md](CONTRIBUTING.md)). A release:
+Releases are automated with [semantic-release](https://semantic-release.gitbook.io) (workflow `.github/workflows/release.yml`, configuration `release.config.mjs`). When pull requests are merged into `main` or a `next/<feature>` branch (see [Branching Model](#branching-model)), their [Conventional Commits](https://www.conventionalcommits.org) decide whether a new version is released and its number (`fix` → patch, `feat` → minor, breaking change → major; see [CONTRIBUTING.md](CONTRIBUTING.md)). A release:
 
-* adds its notes to [CHANGELOG.md](CHANGELOG.md),
-* tags the release commit with the version (e.g. `1.1.0`),
-* creates a draft GitHub release, to which the Windows, macOS and Linux packages are attached once built.
+* on `main` only, adds its notes to [CHANGELOG.md](CHANGELOG.md) (prereleases are not listed there),
+* tags the release commit with the version (`1.2.0` on `main`, `1.3.0-multi-color.1` on `next/multi-color`),
+* creates a draft GitHub release (flagged as a pre-release for `next/...` branches), to which the Windows, macOS and Linux packages are attached once built.
 
-A maintainer then checks the draft release and publishes it.
+A maintainer then checks the draft release and publishes it. The update check of the application only announces published, non pre-release versions.
 
 The version number is not written anywhere in the code: the build takes it from the git tag (`git describe`) and writes it into the packages.
 
