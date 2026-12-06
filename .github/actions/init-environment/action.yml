@@ -1,5 +1,10 @@
 name: Init Environment
 description: "Sets up the environment and extracts various build-related variables"
+inputs:
+  release-tag:
+    description: "Release tag being built when called by the Release workflow (the tag is checked out)"
+    required: false
+    default: ""
 outputs:
   do-release:
     description: "'true' if the current ref is a release tag (matches semver pattern)"
@@ -25,8 +30,10 @@ runs:
     - name: Set variables
       id: vars
       shell: bash
+      env:
+        RELEASE_TAG: ${{ inputs.release-tag }}
       run: |
-        if [[ "$GITHUB_REF" =~ ^refs/tags/v?[0-9]+\.[0-9]+\.[0-9]+-?[-a-zA-Z0-9]*$ ]]; then
+        if [[ -n "$RELEASE_TAG" || "$GITHUB_REF" =~ ^refs/tags/v?[0-9]+\.[0-9]+\.[0-9]+-?[-a-zA-Z0-9]*$ ]]; then
             echo "do-release=true" >> $GITHUB_OUTPUT
         fi
         echo "sha-short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT

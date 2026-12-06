@@ -36,3 +36,5 @@ patterns/
 *.swp
 # work in progress
 .github/workflows/wip/
+# Node (release tooling)
+node_modules/

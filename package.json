@@ -1,0 +1,21 @@
+{
+  "name": "ayab-desktop-release-tooling",
+  "private": true,
+  "description": "Release tooling only (semantic-release, commitlint): the application itself is Python.",
+  "license": "GPL-3.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AllYarnsAreBeautiful/ayab-desktop.git"
+  },
+  "engines": {
+    "node": ">=24.15"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@semantic-release/changelog": "7.0.0",
+    "@semantic-release/git": "11.0.1",
+    "conventional-changelog-conventionalcommits": "9.3.1",
+    "semantic-release": "25.0.9"
+  }
+}
