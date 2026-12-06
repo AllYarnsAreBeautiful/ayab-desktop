@@ -1,11 +1,12 @@
-# Automated releases with semantic-release (configuration: .releaserc.json).
+# Automated releases with semantic-release (configuration: release.config.mjs).
 #
-# On every push to main, the Conventional Commits merged since the last
-# release tag decide whether a release is made and which version it gets:
+# On every push to main (production) or to a next/<feature> branch (prereleases
+# named after the branch, e.g. next/multi-color -> 1.2.0-multi-color.1), the Conventional Commits merged since the last release tag
+# decide whether a release is made and which version it gets:
 #   fix: -> patch, feat: -> minor, "!" or "BREAKING CHANGE:" -> major.
 # A release:
-#   - prepends its notes to CHANGELOG.md and commits it to main,
-#   - tags that commit with the bare version (e.g. 1.1.0, like the earlier tags),
+#   - on main only, prepends its notes to CHANGELOG.md and commits it,
+#   - tags the release commit with the bare version (e.g. 1.1.0, like the earlier tags),
 #   - creates a draft GitHub release,
 #   - builds the Windows, macOS and Linux packages and attaches them to it.
 # The draft is then checked and published by a maintainer.
@@ -19,6 +20,7 @@ on:
   push:
     branches:
       - main
+      - next/**
 
 permissions: {}
 
@@ -60,9 +62,9 @@ jobs:
       - name: Get the new release tag
         id: tag
         run: |
-          # semantic-release tags the changelog commit it made, i.e. HEAD;
+          # semantic-release tags HEAD (on main, the changelog commit it made);
           # no tag means that no release was needed.
-          tag=$(git tag --points-at HEAD | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+          tag=$(git tag --points-at HEAD | grep -E '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+\.[0-9]+)?$' | head -n 1 || true)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [[ -n "$tag" ]]; then
             echo "Released $tag" >> "$GITHUB_STEP_SUMMARY"
