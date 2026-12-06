@@ -133,17 +133,22 @@ Finally, you can start AYAB with
 
 ## CI/CD on GitHub
 
-### Triggering a new build
+### Releases
 
-A new build is triggered when a new tag is created, either starting with
+Releases are automated with [semantic-release](https://semantic-release.gitbook.io) (workflow `.github/workflows/release.yml`, configuration `.releaserc.json`). When pull requests are merged into `main`, their [Conventional Commits](https://www.conventionalcommits.org) decide whether a new version is released and its number (`fix` → patch, `feat` → minor, breaking change → major; see [CONTRIBUTING.md](CONTRIBUTING.md)). A release:
 
-* v (i.e. v1.0.0), or
-* test (i.e. test230517)
+* adds its notes to [CHANGELOG.md](CHANGELOG.md),
+* tags the release commit with the version (e.g. `1.1.0`),
+* creates a draft GitHub release, to which the Windows, macOS and Linux packages are attached once built.
 
-Convention for the test-tag is to suffix the current date in the YYMMdd format. If there is already an existing test build for a single day, attach a letter.
+A maintainer then checks the draft release and publishes it.
+
+The version number is not written anywhere in the code: the build takes it from the git tag (`git describe`) and writes it into the packages.
+
+### Test builds
+
+A test build can still be made by pushing a tag starting with `test`, suffixed with the current date in the YYMMdd format (e.g. `test230517`). If there is already an existing test build for a single day, attach a letter.
 The test tags and releases will be manually removed from time for a better overview.
-
-The tag can be pushed from your local environment, or via the ["Draft a new Release"](https://github.com/AllYarnsAreBeautiful/ayab-desktop/releases/new) button on the GitHub website.
 
 ### Choosing the firmware release to be bundled with the build
 

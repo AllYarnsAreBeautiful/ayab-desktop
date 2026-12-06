@@ -6,5 +6,6 @@ Comment=All Yarns Are Beautiful
 Icon=ayab
 Categories=Graphics;
 Terminal=false
-X-AppImage-Version=v0.95-104-gc97f0b6
+# Set to the git tag by the CI (build-multi-os.yml)
+X-AppImage-Version=0.0.0
 

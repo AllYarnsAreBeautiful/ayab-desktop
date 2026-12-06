@@ -366,6 +366,7 @@ jobs:
           mkdir -p usr/share/applications/
           rm -f usr/share/applications/*.desktop
           cp linux-build/appimage/com.ayab_knitting.ayab.desktop com.ayab_knitting.ayab.desktop
+          sed -i -e "s/^X-AppImage-Version=.*/X-AppImage-Version=${{ steps.vars.outputs.tag }}/" com.ayab_knitting.ayab.desktop
           cp com.ayab_knitting.ayab.desktop usr/share/applications/com.ayab_knitting.ayab.desktop
 
       - name: Add metadata
