@@ -1,0 +1,82 @@
+# Automated releases with semantic-release (configuration: .releaserc.json).
+#
+# On every push to main, the Conventional Commits merged since the last
+# release tag decide whether a release is made and which version it gets:
+#   fix: -> patch, feat: -> minor, "!" or "BREAKING CHANGE:" -> major.
+# A release:
+#   - prepends its notes to CHANGELOG.md and commits it to main,
+#   - tags that commit with the bare version (e.g. 1.1.0, like the earlier tags),
+#   - creates a draft GitHub release,
+#   - builds the Windows, macOS and Linux packages and attaches them to it.
+# The draft is then checked and published by a maintainer.
+#
+# A tag pushed with GITHUB_TOKEN does not trigger other workflows, which is
+# why the build is called from here instead of on the tag push.
+
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Semantic release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # push the changelog commit and the tag, create the release
+      issues: write # open an issue if the release fails
+      pull-requests: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # semantic-release needs the full history and tags
+          persist-credentials: false # semantic-release uses GITHUB_TOKEN itself
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install release tooling
+        run: npm ci
+
+      - name: Run semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx semantic-release
+
+      - name: Get the new release tag
+        id: tag
+        run: |
+          # semantic-release tags the changelog commit it made, i.e. HEAD;
+          # no tag means that no release was needed.
+          tag=$(git tag --points-at HEAD | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [[ -n "$tag" ]]; then
+            echo "Released $tag" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No release" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  build:
+    name: Build release packages
+    needs: release
+    if: needs.release.outputs.tag != ''
+    permissions:
+      contents: write # attach the packages to the release
+    uses: ./.github/workflows/build-multi-os.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+    secrets: inherit # Apple signing and notarization

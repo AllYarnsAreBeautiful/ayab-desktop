@@ -21,6 +21,37 @@ Pull requests are the best way to propose changes to the codebase (we use [Githu
 5. Make sure your code lints.
 6. Issue that pull request!
 
+## Write Commit Messages Following Conventional Commits
+Releases are automated: when a pull request is merged into `main`, the version number, the release tag and the [changelog](CHANGELOG.md) are derived from the commit messages by [semantic-release](https://semantic-release.gitbook.io). Commit messages must therefore follow [Conventional Commits](https://www.conventionalcommits.org); this is checked on every pull request by [commitlint](https://commitlint.js.org) (rules in `commitlint.config.mjs`).
+
+```
+<type>(<optional scope>): <description>
+
+<optional body>
+
+<optional footer(s)>
+```
+
+| Type | Use for | Release |
+|---|---|---|
+| `fix` | a bug fix | patch (1.1.0 → 1.1.1) |
+| `feat` | a new feature | minor (1.1.0 → 1.2.0) |
+| `perf` | a performance improvement | patch |
+| `docs`, `style`, `refactor`, `test`, `build`, `ci`, `chore`, `revert` | everything else | none |
+
+A breaking change (`feat!: ...`, or a `BREAKING CHANGE: ...` footer) makes a major release (1.1.0 → 2.0.0).
+
+Examples: `fix(firmware): retry the upload after a timeout`, `feat(patterns): add the Silver Reed stitch world patterns`.
+
+To check your commits before opening a pull request (needs Node.js 24):
+
+```bash
+npm ci
+npx commitlint --from origin/main --to HEAD
+```
+
+Each release is created as a draft on GitHub, with the Windows, macOS and Linux packages attached; a maintainer publishes it after checking it.
+
 ## Any contributions you make will be under the license of this repository
 In short, when you submit code changes, your submissions are understood to be under the same [GPL-3.0 License](https://choosealicense.com/licenses/gpl-3.0/) that covers the project. Feel free to contact the maintainers if that's a concern.
 
