@@ -74,7 +74,7 @@ runs:
 
         # Download Silverreed firmwares from MathKnitting/silverreed-firmware
         # Pinned release: keep in sync with the versions in firmware.json
-        silverreed_tag=v1.5.0
+        silverreed_tag=v1.7.0
 
         # Download the Uno, R4 WiFi and ESP32-C3 firmwares for Silverreed
         for silverreed_firmware in firmware-uno.hex firmware-uno-r4-wifi.bin firmware-esp32c3.bin; do

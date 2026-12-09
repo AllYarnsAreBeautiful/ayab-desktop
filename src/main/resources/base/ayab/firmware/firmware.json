@@ -14,19 +14,19 @@
             "controllers": {
                 "uno": [
                     {
-                        "version": "1.5.0",
+                        "version": "1.7.0",
                         "file": "silverreed/firmware-uno.hex"
                     }
                 ],
                 "r4_wifi": [
                     {
-                        "version": "1.5.0",
+                        "version": "1.7.0",
                         "file": "silverreed/firmware-uno-r4-wifi.bin"
                     }
                 ],
                 "esp32c3": [
                     {
-                        "version": "1.5.0",
+                        "version": "1.7.0",
                         "file": "silverreed/firmware-esp32c3.bin"
                     }
                 ]
