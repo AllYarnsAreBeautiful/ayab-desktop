@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING, Literal, Optional, cast
 from ..signal_sender import SignalSender
 
 import ipaddress
+import zeroconf
 from .mdns_discovery import MdnsBrowser
 
 if TYPE_CHECKING:
@@ -149,9 +150,13 @@ class Engine(SignalSender, QDockWidget):
             # Websocket connection
             path = user_data.properties.get(b"path", b"/ws").decode()
             board_id = user_data.properties.get(b"board_id", b"<Unknown>").decode()
-            portname = (
-                f"ws://{user_data.server.removesuffix('.')}:{user_data.port}{path}"
-            )
+            # Connect to the IPv4 address found by mDNS rather than to the
+            # `.local` host name: resolving it again with getaddrinfo takes
+            # ~5 s on macOS (and on Windows), waiting for an IPv6 (AAAA)
+            # answer that the board never sends.
+            addresses = user_data.parsed_addresses(zeroconf.IPVersion.V4Only)
+            host = addresses[0] if addresses else user_data.server.removesuffix(".")
+            portname = f"ws://{host}:{user_data.port}{path}"
 
             self.__logger.info(f"Connecting to {board_id} at {path}")
         else:
