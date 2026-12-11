@@ -76,16 +76,15 @@ runs:
         # Pinned release: keep in sync with the versions in firmware.json
         silverreed_tag=v1.7.0
 
-        # Download the Uno, R4 WiFi and ESP32-C3 firmwares for Silverreed
-        for silverreed_firmware in firmware-uno.hex firmware-uno-r4-wifi.bin firmware-esp32c3.bin; do
-          silverreed_url=https://github.com/MathKnitting/silverreed-firmware/releases/download/$silverreed_tag/$silverreed_firmware
-          curl --proto '=https' --retry 3 --fail --silent --show-error --location \
-            -o "$firmware_dir/silverreed/$silverreed_firmware" "$silverreed_url"
-          if [[ ! -s "$firmware_dir/silverreed/$silverreed_firmware" ]]; then
-            echo "Error: could not download Silverreed firmware: $silverreed_firmware" >&2
-            exit 1
-          fi
-        done
+        # Silverreed is only supported on the ESP32-C3
+        silverreed_firmware=firmware-esp32c3.bin
+        silverreed_url=https://github.com/MathKnitting/silverreed-firmware/releases/download/$silverreed_tag/$silverreed_firmware
+        curl --proto '=https' --retry 3 --fail --silent --show-error --location \
+          -o "$firmware_dir/silverreed/$silverreed_firmware" "$silverreed_url"
+        if [[ ! -s "$firmware_dir/silverreed/$silverreed_firmware" ]]; then
+          echo "Error: could not download Silverreed firmware: $silverreed_firmware" >&2
+          exit 1
+        fi
 
     - name: Set PACKAGE_VERSION
       shell: bash

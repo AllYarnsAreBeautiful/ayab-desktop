@@ -37,9 +37,6 @@ import os
 import platform
 import shutil
 import subprocess
-import time
-
-import serial
 
 if TYPE_CHECKING:
     from typing import Protocol
@@ -110,9 +107,6 @@ class ExecutableFlashingTool(FlashingTool):
     ) -> Optional[list[str]]:
         """Build the flashing command, or None if the executable is not found."""
 
-    def prepare(self, port: str) -> None:
-        """Hook run before the flashing command."""
-
     def flash(
         self,
         os_name: str,
@@ -126,7 +120,6 @@ class ExecutableFlashingTool(FlashingTool):
             raise FlashingError(f"{self.name}: missing resource: {e}") from e
         if command is None:
             raise FlashingError(f"{self.name} not found")
-        self.prepare(port)
         self._run(command)
 
     def _run(self, command: list[str]) -> None:
@@ -207,58 +200,6 @@ class AvrDudeTool(ExecutableFlashingTool):
         return command
 
 
-class BossacTool(ExecutableFlashingTool):
-    """Flashing tool for the Renesas RA4M1 of the Arduino UNO R4 WiFi.
-
-    Same procedure as the Arduino IDE (ArduinoCore-renesas, `unor4wifi`): a
-    "1200 bps touch" on the serial port makes the ESP32-S3 USB bridge reset
-    the RA4M1 into its bootloader, then bossac (Arduino fork) writes the
-    `.bin` firmware through the bridge. The port does not change.
-    """
-
-    name = "bossac"
-    timeout = 60
-
-    def __init__(self, bootloader_delay: float = 1.0):
-        """Initialize BOSSAC tool.
-
-        Args:
-            bootloader_delay: Seconds to wait after the 1200 bps touch for
-                the bootloader to start
-        """
-        super().__init__()
-        self.bootloader_delay = bootloader_delay
-
-    def generate_command(
-        self,
-        os_name: str,
-        port: str,
-        firmware_path: str,
-        app_context: AppContext,
-    ) -> Optional[list[str]]:
-        tool_path = self._get_tool_path(os_name, app_context)
-        if tool_path is None:
-            return None
-
-        return [tool_path, f"--port={port}", "-U", "-e", "-w", firmware_path, "-R"]
-
-    def prepare(self, port: str) -> None:
-        """Enter the bootloader."""
-        self.touch_1200bps(port)
-        time.sleep(self.bootloader_delay)
-
-    def touch_1200bps(self, port: str) -> None:
-        """Open and close the port at 1200 bps to enter the bootloader."""
-        self._logger.debug("1200 bps touch on %s", port)
-        try:
-            with serial.Serial(port, 1200) as s:
-                s.dtr = False
-        # Not only SerialException: pyserial lets OSError and termios.error
-        # through, e.g. if the board disconnects during the touch
-        except Exception as e:
-            raise FlashingError(f"1200 bps touch on {port} failed: {e}") from e
-
-
 class EspTool(FlashingTool):
     """Flashing tool for Espressif microcontrollers (ESP32-C3, etc.).
 
@@ -319,7 +260,6 @@ class EspTool(FlashingTool):
 # Flashing tools by controller key (see `firmware.json`)
 _TOOLS: dict[str, Callable[[], FlashingTool]] = {
     "uno": lambda: AvrDudeTool(device="atmega328p", programmer="arduino"),
-    "r4_wifi": BossacTool,
     "esp32c3": lambda: EspTool(chip="esp32c3"),
 }
 

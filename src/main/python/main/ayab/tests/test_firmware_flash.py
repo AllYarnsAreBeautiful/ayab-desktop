@@ -101,7 +101,7 @@ def test_flash_selected_firmware_twice(dialog: FirmwareFlash) -> None:
     ):
         # The same controller can be selected again after a successful flash
         for _ in range(2):
-            ui.controller_list.setCurrentRow(2)
+            ui.controller_list.setCurrentRow(0)
             ui.firmware_list.setCurrentRow(0)
             assert dialog.execute_flash_command()
             assert ui.firmware_list.count() == 0

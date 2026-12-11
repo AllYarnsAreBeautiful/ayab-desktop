@@ -24,11 +24,9 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
-import serial
 
 from ..flashing_tool import (
     AvrDudeTool,
-    BossacTool,
     EspTool,
     ExecutableFlashingTool,
     FlashingError,
@@ -51,7 +49,7 @@ def firmware(tmp_path: Path) -> str:
 
 def test_create_tool() -> None:
     assert isinstance(create_tool("uno"), AvrDudeTool)
-    assert isinstance(create_tool("r4_wifi"), BossacTool)
+    assert create_tool("r4_wifi") is None
     esp_tool = create_tool("esp32c3")
     assert isinstance(esp_tool, EspTool)
     assert esp_tool.chip == "esp32c3"
@@ -114,82 +112,8 @@ def test_avrdude_linux_other_arch_missing(firmware: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "os_name,binary",
-    [("Windows", "bossac.exe"), ("Darwin", "bossac_mac")],
-)
-def test_bossac_bundled_command(os_name: str, binary: str, firmware: str) -> None:
-    cmd = BossacTool().generate_command(os_name, "PORT", firmware, FakeAppContext())
-    assert cmd == [
-        f"/res/ayab/firmware/{binary}",
-        *("--port=PORT", "-U", "-e", "-w", firmware, "-R"),
-    ]
-
-
-def test_bossac_linux(firmware: str) -> None:
-    with mock.patch("platform.machine", return_value="x86_64"):
-        cmd = BossacTool().generate_command("Linux", "P", firmware, FakeAppContext())
-    assert cmd is not None
-    assert cmd[0] == "/res/ayab/firmware/bossac_linux"
-    with (
-        mock.patch("platform.machine", return_value="aarch64"),
-        mock.patch("shutil.which", return_value="/usr/bin/bossac"),
-    ):
-        cmd = BossacTool().generate_command("Linux", "P", firmware, FakeAppContext())
-    assert cmd is not None
-    assert cmd[0] == "/usr/bin/bossac"
-
-
-def test_bossac_flash_touches_then_runs(firmware: str) -> None:
-    tool = BossacTool(bootloader_delay=0)
-    calls: list[str] = []
-    with (
-        mock.patch("serial.Serial") as serial_mock,
-        mock.patch.object(tool, "_run", side_effect=lambda c: calls.append(c[0])),
-    ):
-        serial_mock.return_value.__enter__.side_effect = (
-            lambda: calls.append("touch") or serial_mock.return_value
-        )
-        tool.flash("Darwin", "PORT", firmware, FakeAppContext())
-    serial_mock.assert_called_once_with("PORT", 1200)
-    assert calls == ["touch", "/res/ayab/firmware/bossac_mac"]
-
-
-def test_bossac_bad_port_raises_flashing_error(firmware: str) -> None:
-    tool = BossacTool(bootloader_delay=0)
-    app_context = FakeAppContext()
-    error = serial.SerialException("cannot open port")
-    with (
-        mock.patch("serial.Serial", side_effect=error),
-        mock.patch.object(tool, "_run") as run_mock,
-    ):
-        with pytest.raises(FlashingError) as exc_info:
-            tool.flash("Darwin", "PORT", firmware, app_context)
-    assert exc_info.value.__cause__ is error
-    run_mock.assert_not_called()
-
-
-def test_bossac_disconnect_during_touch_raises_flashing_error(firmware: str) -> None:
-    tool = BossacTool(bootloader_delay=0)
-    app_context = FakeAppContext()
-    # pyserial does not convert the OSError raised when setting DTR
-    error = OSError("disconnected")
-    with (
-        mock.patch("serial.Serial") as serial_mock,
-        mock.patch.object(tool, "_run") as run_mock,
-    ):
-        context = serial_mock.return_value
-        context.__exit__.return_value = False  # do not swallow the error
-        port = context.__enter__.return_value
-        type(port).dtr = mock.PropertyMock(side_effect=error)
-        with pytest.raises(FlashingError) as exc_info:
-            tool.flash("Darwin", "PORT", firmware, app_context)
-    assert exc_info.value.__cause__ is error
-    run_mock.assert_not_called()
-
-
-@pytest.mark.parametrize(
     "controller,missing",
-    [("uno", "avrdude_mac"), ("uno", "avrdude.conf"), ("r4_wifi", "bossac_mac")],
+    [("uno", "avrdude_mac"), ("uno", "avrdude.conf")],
 )
 def test_missing_resource_raises_flashing_error(
     controller: str, missing: str, firmware: str
@@ -203,19 +127,15 @@ def test_missing_resource_raises_flashing_error(
     tool = create_tool(controller)
     assert isinstance(tool, ExecutableFlashingTool)
     app_context = mock.Mock(get_resource=get_resource)
-    with (
-        mock.patch.object(tool, "prepare") as prepare_mock,
-        mock.patch.object(tool, "_run") as run_mock,
-    ):
+    with mock.patch.object(tool, "_run") as run_mock:
         with pytest.raises(FlashingError) as exc_info:
             tool.flash("Darwin", "PORT", firmware, app_context)
     assert isinstance(exc_info.value.__cause__, FileNotFoundError)
-    prepare_mock.assert_not_called()
     run_mock.assert_not_called()
 
 
 def test_run_errors_raise_flashing_error() -> None:
-    tool = BossacTool()
+    tool = AvrDudeTool(device="atmega328p", programmer="arduino")
     tool._run([sys.executable, "-c", ""])
     with pytest.raises(FlashingError):
         tool._run([sys.executable, "-c", "raise SystemExit(1)"])
@@ -224,7 +144,7 @@ def test_run_errors_raise_flashing_error() -> None:
 
 
 def test_run_timeout_kills_the_tool() -> None:
-    tool = BossacTool()
+    tool = AvrDudeTool(device="atmega328p", programmer="arduino")
     tool.timeout = 0.5
     start = time.monotonic()
     with pytest.raises(FlashingError):
