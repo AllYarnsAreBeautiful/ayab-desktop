@@ -74,7 +74,7 @@ runs:
 
         # Download Silverreed firmwares from MathKnitting/silverreed-firmware
         # Pinned release: keep in sync with the versions in firmware.json
-        silverreed_tag=v1.7.0
+        silverreed_tag=v1.11.1
 
         # Silverreed is only supported on the ESP32-C3
         silverreed_firmware=firmware-esp32c3.bin
