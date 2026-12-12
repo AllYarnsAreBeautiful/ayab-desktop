@@ -1,11 +1,12 @@
 # This workflow builds the AYAB release packages
 # for Windows, Mac OSX, and Ubuntu/Debian Linux.
 #
-# The build starts when a version tag is pushed.
-# Release assets are also uploaded as workflow
-# artifacts, so that they are still available
-# for test releases after the release and its
-# tag have been deleted.
+# The build runs on every push and pull request; release builds are
+# started by the Release workflow (release.yml), which calls this one with
+# the tag it just created, or by pushing a version tag by hand.
+# The packages are also uploaded as workflow
+# artifacts, so that every build can be tested
+# without a release.
 #
 # Script adapted from https://github.com/trappitsch/fbs-release-github-actions
 #
@@ -13,7 +14,15 @@
 # @date   July 2020
 
 name: Build
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag to build and attach the packages to"
+        type: string
+        required: true
 
 env:
   PYTHON_VERSION: 3.11.9
@@ -27,12 +36,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+          ref: ${{ inputs.tag }} # empty (default ref) unless called by release.yml
           fetch-depth: 0 # necessary for `git describe`
           persist-credentials: false
 
       - name: Initialize common build environment
         uses: ./.github/actions/init-environment
         id: vars
+        with:
+          release-tag: ${{ inputs.tag }}
 
       - name: Install dependencies
         shell: pwsh
@@ -126,12 +138,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+          ref: ${{ inputs.tag }} # empty (default ref) unless called by release.yml
           fetch-depth: 0 # necessary for `git describe`
           persist-credentials: false
 
       - name: Initialize common build environment
         uses: ./.github/actions/init-environment
         id: vars
+        with:
+          release-tag: ${{ inputs.tag }}
 
       - name: Install dependencies
         run: |
@@ -263,12 +278,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+          ref: ${{ inputs.tag }} # empty (default ref) unless called by release.yml
           fetch-depth: 0 # necessary for `git describe`
           persist-credentials: false
 
       - name: Initialize common build environment
         uses: ./.github/actions/init-environment
         id: vars
+        with:
+          release-tag: ${{ inputs.tag }}
 
       - name: Install Python modules
         run: |
@@ -347,6 +365,7 @@ jobs:
           mkdir -p usr/share/applications/
           rm -f usr/share/applications/*.desktop
           cp linux-build/appimage/com.ayab_knitting.ayab.desktop com.ayab_knitting.ayab.desktop
+          sed -i -e "s/^X-AppImage-Version=.*/X-AppImage-Version=${{ steps.vars.outputs.tag }}/" com.ayab_knitting.ayab.desktop
           cp com.ayab_knitting.ayab.desktop usr/share/applications/com.ayab_knitting.ayab.desktop
 
       - name: Add metadata

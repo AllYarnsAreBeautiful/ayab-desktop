@@ -1,0 +1,39 @@
+# Checks that the commits of a pull request follow Conventional Commits
+# (https://www.conventionalcommits.org), as semantic-release derives the
+# version and the changelog from them (see release.yml).
+# Rules: commitlint.config.mjs. Merge commits are ignored.
+
+name: Commit lint
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  commitlint:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install commitlint
+        # --ignore-scripts: no package lifecycle script is run (none is needed)
+        run: npm ci --ignore-scripts
+
+      - name: Lint the pull request commits
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # The locked binary, not npx, which could download a package
+        run: ./node_modules/.bin/commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose

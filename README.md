@@ -7,7 +7,15 @@ For information on how to install the release version of the software, see
 
 ## Branching Model
 
-**Development of the latest and upcoming features happens on the 'main' branch.** For each major release, a dedicated maintenance branch is created to manage bug fixes, security patches, and backporting for that specific release. These branches follow the naming convention <version>-maint (e.g. *0.95-maint*). This approach allows us to continue forward development while ensuring stability and long-term support for previous versions.
+| Branch | Purpose | Releases |
+|---|---|---|
+| `main` | Development of the latest features, and production: every merge into it can make a release | Every merge with a `fix`/`feat` commit makes a release (`1.2.0`) |
+| `feat/...`, `fix/...`, `chore/...` | Work in progress, merged into `main` through pull requests | None; the packages built by the CI for each push can be downloaded from the workflow run |
+| `<version>-maint` (e.g. *0.95-maint*) | Bug fixes, security patches and backports for an older release | Not automated |
+
+Branch off `main` and open the pull request against `main`.
+
+Versions are computed from the commit messages, which follow [Conventional Commits](https://www.conventionalcommits.org): see [Releases](#releases) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Running from Source & Development
 
@@ -133,17 +141,23 @@ Finally, you can start AYAB with
 
 ## CI/CD on GitHub
 
-### Triggering a new build
+### Releases
 
-A new build is triggered when a new tag is created, either starting with
+Releases are automated with [semantic-release](https://semantic-release.gitbook.io) (workflow `.github/workflows/release.yml`, configuration `release.config.mjs`). When pull requests are merged into `main` (see [Branching Model](#branching-model)), their [Conventional Commits](https://www.conventionalcommits.org) decide whether a new version is released and its number (`fix` → patch, `feat` → minor, breaking change → major; see [CONTRIBUTING.md](CONTRIBUTING.md)). A release:
 
-* v (i.e. v1.0.0), or
-* test (i.e. test230517)
+* adds its notes to [CHANGELOG.md](CHANGELOG.md),
+* tags the release commit with the version (e.g. `1.2.0`),
+* creates a draft GitHub release, to which the Windows, macOS and Linux packages are attached once built.
 
-Convention for the test-tag is to suffix the current date in the YYMMdd format. If there is already an existing test build for a single day, attach a letter.
-The test tags and releases will be manually removed from time for a better overview.
+A maintainer then checks the draft release and publishes it.
 
-The tag can be pushed from your local environment, or via the ["Draft a new Release"](https://github.com/AllYarnsAreBeautiful/ayab-desktop/releases/new) button on the GitHub website.
+If a release run fails after pushing its tag (e.g. while creating the GitHub release), the next runs do not retry it, as the tag marks that version as released. Run the Release workflow by hand (*Actions → Release → Run workflow*) with that tag: it creates the draft release if it is missing and builds the packages. The update check of the application only announces published, non pre-release versions.
+
+The version number is not written anywhere in the code: the build takes it from the git tag (`git describe`) and writes it into the packages.
+
+### Test builds
+
+Every push and pull request is built for Windows, macOS and Linux by the Build workflow: the packages can be downloaded from the artifacts of the workflow run, without any tag.
 
 ### Choosing the firmware release to be bundled with the build
 
