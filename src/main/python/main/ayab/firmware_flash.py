@@ -19,17 +19,16 @@
 #    https://github.com/AllYarnsAreBeautiful/ayab-desktop
 
 from __future__ import annotations
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import QDialog, QListWidget, QListWidgetItem
 
 import json
 import logging
 import os
 import platform
-import re
-from subprocess import run, STDOUT, PIPE, check_output, CalledProcessError
 
 from .firmware_flash_gui import Ui_Firmware
+from .flashing_tool import FlashingError, create_tool, is_valid_firmware
 from . import utils
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -41,16 +40,19 @@ if TYPE_CHECKING:
 
 
 class FirmwareFlash(QDialog):
-    # Arduino devices and their `avrdude` names
-    device_dict = {
-        "uno": "atmega328p",
-    }
-    # Arduino programmers and their `avrdude` names
-    programmer_dict = {
-        "uno": "arduino",
+    port: str
+
+    # User-friendly names for machines
+    machine_display_names = {
+        "brother": "Brother",
+        "silverreed": "Silverreed",
     }
 
-    port: str
+    # User-friendly names for controllers
+    controller_display_names = {
+        "uno": "Arduino Uno R3",
+        "esp32c3": "ESP32-C3",
+    }
 
     def __init__(self, parent: GuiMain):
         # TODO: add creator that does not depend from super to ease testing.
@@ -65,9 +67,15 @@ class FirmwareFlash(QDialog):
         self.load_json()
 
         self.ui.port_combo_box.currentIndexChanged.connect(self.port_selected)
-        self.ui.controller_list.itemClicked.connect(self.controller_item_activated)
-        self.ui.firmware_list.itemClicked.connect(self.firmware_item_activated)
+        self.ui.machine_combo_box.currentIndexChanged.connect(self.machine_selected)
+        # Selection signals (not clicks) also cover keyboard navigation
+        self.ui.controller_list.itemSelectionChanged.connect(self.controller_selected)
+        self.ui.firmware_list.itemSelectionChanged.connect(self.firmware_selected)
         self.ui.flash_firmware.clicked.connect(self.execute_flash_command)
+
+        # The combo box was filled before its signal was connected:
+        # load the controllers of the initially selected machine
+        self.machine_selected()
 
     def open(self) -> None:
         utils.populate_ports(self.ui.port_combo_box)
@@ -75,9 +83,10 @@ class FirmwareFlash(QDialog):
         self.show()
 
     def close(self) -> bool:
-        """Close dialog and clean firmware list."""
-        # self.clean_controller_list()
-        self.clean_firmware_list()
+        """Close dialog and reset the selection."""
+        # Also cleans the firmware list. The controller must not stay selected:
+        # selecting it again would not reload its firmwares.
+        self.ui.controller_list.clearSelection()
         self.accept()
         return True
 
@@ -92,81 +101,138 @@ class FirmwareFlash(QDialog):
         return data
 
     def add_items_from_json_object(self) -> None:
-        self.load_controllers()
-        self.clean_firmware_list()
+        self.load_machines()
 
-    def load_controllers(self) -> None:
-        self.clean_controller_list()
-        repo = self.json_object
-        for controller in repo.get("controller", []):
-            self.add_controller_to_list(controller)
+    def load_machines(self) -> None:
+        self.ui.machine_combo_box.clear()
+        for machine_key in self.json_object["machine_type"]:
+            display_name = self.machine_display_names.get(machine_key, machine_key)
+            self.ui.machine_combo_box.addItem(display_name, machine_key)
 
-    def controller_item_activated(self, control_qitem: QListWidgetItem) -> None:
+    def machine_selected(self) -> None:
+        """Signal on machine_combo_box index changed.
+
+        Triggers loading of controllers.
         """
-        Signal on controller_list activated.
+        self.clean_controller_list()
+        self.clean_firmware_list()
+        for controller_key in self.__controllers():
+            self.add_controller_to_list(controller_key)
+
+    def __controllers(self) -> dict[str, list[dict[str, str]]]:
+        """Firmwares of the selected machine, by controller key."""
+        machine_key = self.ui.machine_combo_box.currentData()
+        machine = self.json_object["machine_type"].get(machine_key, {})
+        controllers: dict[str, list[dict[str, str]]] = machine.get("controllers", {})
+        return controllers
+
+    def controller_selected(self) -> None:
+        """
+        Signal on controller_list selection changed.
         Triggers loading of firmwares.
         """
-        self.load_firmware(control_qitem.text())
-        self.ui.flash_firmware.setEnabled(False)
-
-    def load_firmware(self, controller_qstring: str) -> None:
         self.clean_firmware_list()
-        controller_key = str(controller_qstring)
-        repo = self.json_object
-        for firmware in repo["controller"][controller_key]:
-            self.add_firmware_dict_to_list(firmware)
+        controller_key = self.__selected_data(self.ui.controller_list)
+        if controller_key is not None:
+            for firmware in self.__controllers()[controller_key]:
+                self.add_firmware_dict_to_list(firmware)
 
-    def firmware_item_activated(self, firmware_qitem: QListWidgetItem) -> None:
-        """Signal on firmware_list activated."""
-        self.ui.flash_firmware.setEnabled(self.valid_port())
+    def firmware_selected(self) -> None:
+        """Signal on firmware_list selection changed."""
+        self.update_flash_availability()
+
+    def update_flash_availability(self) -> None:
+        """Enable Flash only with a selected firmware and a valid port."""
+        firmware_name = self.__selected_data(self.ui.firmware_list)
+        self.ui.flash_firmware.setEnabled(
+            firmware_name is not None and self.valid_port()
+        )
 
     def valid_port(self) -> bool:
         return self.port != ""
 
     def port_selected(self) -> None:
         self.port = self.ui.port_combo_box.currentText()
+        self.update_flash_availability()
 
     def clean_controller_list(self) -> None:
-        self.__clean_QListWidget(self.ui.controller_list)
+        self.ui.controller_list.clear()
 
     def clean_firmware_list(self) -> None:
-        self.__clean_QListWidget(self.ui.firmware_list)
+        self.ui.firmware_list.clear()
+        # `clear()` does not emit `itemSelectionChanged`
+        self.ui.flash_firmware.setEnabled(False)
 
-    def __clean_QListWidget(self, qlistw: QListWidget) -> None:
-        qlistw.clear()
+    @staticmethod
+    def __selected_data(qlistw: QListWidget) -> Optional[str]:
+        """Data of the selected item, or None if there is no selection."""
+        items = qlistw.selectedItems()
+        return str(items[0].data(Qt.ItemDataRole.UserRole)) if items else None
 
-    def add_controller_to_list(self, controller: QListWidgetItem) -> None:
-        self.ui.controller_list.addItem(controller)
+    def add_controller_to_list(self, controller_key: str) -> None:
+        display_name = self.controller_display_names.get(controller_key, controller_key)
+        item = QListWidgetItem(display_name)
+        item.setData(Qt.ItemDataRole.UserRole, controller_key)
+        self.ui.controller_list.addItem(item)
 
     def add_firmware_dict_to_list(self, firmware: dict[str, str]) -> None:
         # Could add more info to display, such as date.
         version = firmware.get("version", "unspecified version")
-        self.ui.firmware_list.addItem(version)
+        item = QListWidgetItem(version)
+        item.setData(Qt.ItemDataRole.UserRole, firmware["file"])
+        self.ui.firmware_list.addItem(item)
 
     def execute_flash_command(self) -> bool:
+        controller_key = self.__selected_data(self.ui.controller_list)
+        firmware_name = self.__selected_data(self.ui.firmware_list)
+        if controller_key is None or firmware_name is None:
+            return False  # cannot happen: the button is disabled
+
         self.ui.flash_firmware.setEnabled(False)
         self.__logger.debug("port " + str(self.port))
-        os_name = platform.system()
-        base_dir = os.path.dirname(__file__)
-        controller_name = str(self.ui.controller_list.currentItem().text())
-        firmware_key = str(self.ui.firmware_list.currentItem().text())
-        firmware_name = "firmware.hex"
-        for firmware in self.json_object["controller"][controller_name]:
-            if firmware.get("version") == firmware_key:
-                firmware_name = firmware.get("file")
-
-        command = self.generate_command(
-            base_dir, os_name, controller_name, firmware_name
-        )
-        if command is None:
+        if not self._flash(platform.system(), controller_key, firmware_name):
+            self.update_flash_availability()
             return False
-        # else
+        self.__logger.info("Flashing done!")
+        utils.display_blocking_popup(
+            QCoreApplication.translate("Firmware", "Flashing done!")
+        )
+        self.close()
+        return True
+
+    def _flash(self, os_name: str, controller_name: str, firmware_name: str) -> bool:
+        """Flash the firmware with the tool matching the controller."""
+        tool = create_tool(controller_name)
+        if tool is None:
+            self.__logger.error("Unknown controller: %s", controller_name)
+            utils.display_blocking_popup(
+                QCoreApplication.translate(
+                    "Firmware",
+                    "Error: Unknown controller '{}'.",
+                ).format(controller_name),
+                "error",
+            )
+            return False
+
+        firmware_path = os.path.join(
+            self.__app_context.get_resource("ayab/firmware"), firmware_name
+        )
+
+        if not is_valid_firmware(firmware_path):
+            self.__logger.error("Firmware file not found or empty: %s", firmware_path)
+            utils.display_blocking_popup(
+                QCoreApplication.translate(
+                    "Firmware",
+                    "Error flashing firmware: firmware file not found or empty.",
+                ),
+                "error",
+            )
+            return False
+
         try:
-            check_output(command, stderr=STDOUT, timeout=10, shell=True)
-        except Exception as e:
-            self.__logger.error("Error flashing firmware: %r", e)
-            if isinstance(e, CalledProcessError):
-                self.__logger.error("Command output: %r", e.output)
+            tool.flash(os_name, self.port, firmware_path, self.__app_context)
+        except FlashingError as e:
+            self.__logger.error("Error flashing firmware: %s", e)
             utils.display_blocking_popup(
                 QCoreApplication.translate(
                     "Firmware",
@@ -175,79 +241,4 @@ class FirmwareFlash(QDialog):
                 "error",
             )
             return False
-        else:
-            self.__logger.info("Flashing done!")
-            utils.display_blocking_popup(
-                QCoreApplication.translate("Firmware", "Flashing done!")
-            )
-            self.close()
-            return True
-
-    def generate_command(
-        self, base_dir: str, os_name: str, controller_name: str, firmware_name: str
-    ) -> Optional[str]:
-        if os_name == "Windows":
-            exe_route = self.__app_context.get_resource("ayab/firmware/avrdude.exe")
-            exe_route = '"' + exe_route + '"'
-        elif os_name == "Linux":
-            # We assume avrdude is available in path
-            try:
-                # run subprocess
-                result = run(["which", "avrdude"], stdout=PIPE, stderr=PIPE)
-                print(result)
-            except Exception:
-                self.__logger.error("`avrdude` not found in path")
-                utils.display_blocking_popup(
-                    QCoreApplication.translate(
-                        "Firmware", "Error flashing firmware: `avrdude` not found."
-                    ),
-                    "error",
-                )
-                return None
-            exe_route = re.sub(r"\n$", r"", result.stdout.decode("ascii"))
-        elif os_name == "Darwin":  # macOS
-            exe_route = (
-                '"' + self.__app_context.get_resource("ayab/firmware/avrdude_mac") + '"'
-            )
-
-        binary_file = os.path.join(
-            self.__app_context.get_resource("ayab/firmware"), firmware_name
-        )
-
-        if not os.path.exists(binary_file) or os.path.getsize(binary_file) <= 0:
-            self.__logger.error("Firmware file not found or empty: %s", binary_file)
-            utils.display_blocking_popup(
-                QCoreApplication.translate(
-                    "Firmware",
-                    "Error flashing firmware: firmware file not found or empty.",
-                ),
-                "error",
-            )
-            return None
-
-        device = self.device_dict.get(controller_name)
-        programmer = self.programmer_dict.get(controller_name, "wiring")
-
-        # avrdude command.
-        # http://www.ladyada.net/learn/avr/avrdude.html
-        # http://sharats.me/the-ever-useful-and-neat-subprocess-module.html
-        exec_command = (
-            f"{exe_route} -p {device} -c {programmer} -P {self.port} -b115200"
-            + f' -D -Uflash:w:"{binary_file}":i '
-        )
-
-        if os_name == "Windows":
-            exec_command += (
-                ' -C "'
-                + self.__app_context.get_resource("ayab/firmware/avrdude.conf")
-                + '"'
-            )
-        elif os_name == "Darwin":
-            exec_command += (
-                ' -C "'
-                + self.__app_context.get_resource("ayab/firmware/avrdude_mac.conf")
-                + '"'
-            )
-
-        self.__logger.debug(exec_command)
-        return exec_command
+        return True

@@ -154,6 +154,18 @@ jobs:
 
           python -m pip download --dest tmp-wheel/ --only-binary=:all: --platform=macosx_10_9_universal2 "$(grep websockets requirements.build.txt)"
 
+          # Native dependencies of esptool. `--no-deps`: cryptography depends on
+          # cffi, which has no universal2 wheel and is fused separately.
+          python -m pip download --no-deps --dest tmp-wheel/ --only-binary=:all: --platform=macosx_10_9_universal2 "$(grep ^cryptography= requirements.build.txt)"
+
+          python -m pip download --no-deps --only-binary=:all: --platform macosx_10_15_x86_64 "$(grep ^cffi= requirements.build.txt)"
+          python -m pip download --no-deps --only-binary=:all: --platform macosx_11_0_arm64 "$(grep ^cffi= requirements.build.txt)"
+          delocate-fuse cffi*arm* cffi*x86* -w tmp-wheel/
+
+          python -m pip download --no-deps --only-binary=:all: --platform macosx_10_15_x86_64 "$(grep ^PyYAML= requirements.build.txt)"
+          python -m pip download --no-deps --only-binary=:all: --platform macosx_11_0_arm64 "$(grep ^PyYAML= requirements.build.txt)"
+          delocate-fuse pyyaml*arm* pyyaml*x86* -w tmp-wheel/
+
           python -m pip install tmp-wheel/*.whl
 
           python -m pip install --no-binary charset_normalizer -r requirements.build.txt
@@ -183,8 +195,8 @@ jobs:
         run: |
           # - If an actual certificate is not available, we default the identity to "-" to enable
           #   ad-hoc signing, and disable the hardened runtime.
-          # - We sign the `avrdude_mac` binary explicitly since `--deep` misses it because it
-          #   is not in a directory meant to contain executables.
+          # - We sign the `avrdude_mac` binary explicitly since `--deep`
+          #   misses it because it is not in a directory meant to contain executables.
           codesign_identity=${APPLE_CERTIFICATE_NAME:-"-"}
           if [[ -n "$APPLE_CERTIFICATE_NAME" ]]; then
             codesign_options="--options=runtime"
@@ -273,7 +285,7 @@ jobs:
       - name: Install Python modules
         run: |
           sudo apt-get update
-          sudo apt-get install -y avrdude libasound2-dev
+          sudo apt-get install -y libasound2-dev
           python -m pip install --upgrade pip
           python -m pip install --upgrade setuptools
           python -m pip install -r requirements.build.txt
@@ -310,7 +322,7 @@ jobs:
         run: |
           cd squashfs-root
           sudo apt-get update
-          sudo apt-get install -y avrdude libasound2-dev
+          sudo apt-get install -y libasound2-dev
           ./AppRun -m pip install -r requirements.build.txt
 
       - name: Add AppDir subdirectories to PATH

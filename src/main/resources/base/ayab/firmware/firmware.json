@@ -1,11 +1,24 @@
 {
-    "controller": {
-        "uno":[
-            {
-                "url":"/",
-                "version":"1.0.0",
-                "file":"ayab_monolithic_uno.hex"
+    "machine_type": {
+        "brother": {
+            "controllers": {
+                "uno": [
+                    {
+                        "version": "1.0.0",
+                        "file": "brother/ayab_monolithic_uno.hex"
+                    }
+                ]
             }
-        ]
+        },
+        "silverreed": {
+            "controllers": {
+                "esp32c3": [
+                    {
+                        "version": "1.11.1",
+                        "file": "silverreed/firmware-esp32c3.bin"
+                    }
+                ]
+            }
+        }
     }
 }

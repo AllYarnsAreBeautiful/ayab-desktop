@@ -13,3 +13,9 @@ semver==3.0.2
 wakepy==0.10.1
 zeroconf==0.147.0
 websockets==15.0.1
+esptool==5.7.0
+# esptool dependencies with native code, pinned for the macOS universal2 build
+# (cryptography has no x86_64 macOS wheels from version 49)
+cryptography==48.0.1
+cffi==2.1.1
+PyYAML==6.0.4
