@@ -18,6 +18,7 @@
 #       Andreas Müller, Christian Gerbrandt
 #    https://github.com/AllYarnsAreBeautiful/ayab-desktop
 
+import json
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -26,11 +27,12 @@ from typing import Any, cast
 from unittest import mock
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QItemSelectionModel, QTimer
+from PySide6.QtCore import QCoreApplication, QItemSelectionModel, Qt, QTimer
 from PySide6.QtWidgets import QApplication
 
 from .. import firmware_flash, utils
 from ..firmware_flash import FirmwareFlash
+from ..machine import Brand, Machine
 
 # src/main/resources/base
 RESOURCES = Path(__file__).parents[4] / "resources" / "base"
@@ -44,10 +46,27 @@ def qt_app() -> Iterator[QCoreApplication]:
         yield QApplication.instance() or QApplication([])
 
 
+class Prefs:
+    """Preferences with only the machine setting."""
+
+    def __init__(self) -> None:
+        self.machine = Machine.KH910_KH950
+
+    def value(self, var: str) -> int:
+        assert var == "machine"
+        return self.machine.value
+
+
 @pytest.fixture
-def dialog(qt_app: QCoreApplication) -> FirmwareFlash:
+def prefs() -> Prefs:
+    return Prefs()
+
+
+@pytest.fixture
+def dialog(qt_app: QCoreApplication, prefs: Prefs) -> FirmwareFlash:
     app_context = SimpleNamespace(get_resource=lambda path: str(RESOURCES / path))
-    dialog = FirmwareFlash(cast(Any, SimpleNamespace(app_context=app_context)))
+    parent = SimpleNamespace(app_context=app_context, prefs=prefs)
+    dialog = FirmwareFlash(cast(Any, parent))
     dialog.ui.port_combo_box.addItem("PORT")
     return dialog
 
@@ -134,6 +153,45 @@ def test_flash_can_be_retried_after_failure(dialog: FirmwareFlash) -> None:
     with mock.patch.object(dialog, "_flash", return_value=False):
         assert not dialog.execute_flash_command()
     assert ui.flash_firmware.isEnabled()
+
+
+def test_every_brand_has_firmwares() -> None:
+    with open(RESOURCES / "ayab" / "firmware" / "firmware.json") as data_file:
+        machine_types = json.load(data_file)["machine_type"]
+    for brand in Brand:
+        assert brand.value in machine_types
+
+
+@pytest.mark.parametrize("machine", list(Machine))
+def test_opening_selects_brand_of_preferred_machine(
+    dialog: FirmwareFlash, prefs: Prefs, machine: Machine
+) -> None:
+    prefs.machine = machine
+    reopen(dialog, ["PORT"])
+    assert dialog.ui.machine_combo_box.currentData() == machine.brand.value
+    assert dialog.ui.controller_list.count() > 0
+
+
+def test_reopening_follows_preferences(dialog: FirmwareFlash, prefs: Prefs) -> None:
+    prefs.machine = Machine.SK500
+    reopen(dialog, ["PORT"])
+    assert dialog.ui.machine_combo_box.currentData() == "silverreed"
+
+    prefs.machine = Machine.KH270
+    reopen(dialog, ["PORT"])
+    assert dialog.ui.machine_combo_box.currentData() == "brother"
+
+
+def test_brand_can_still_be_changed_after_opening(
+    dialog: FirmwareFlash, prefs: Prefs
+) -> None:
+    prefs.machine = Machine.KH270
+    reopen(dialog, ["PORT"])
+    dialog.ui.machine_combo_box.setCurrentIndex(
+        dialog.ui.machine_combo_box.findData("silverreed")
+    )
+    assert dialog.ui.machine_combo_box.currentData() == "silverreed"
+    assert dialog.ui.controller_list.item(0).data(Qt.ItemDataRole.UserRole) == "esp32c3"
 
 
 def downloaded_firmware() -> Any:

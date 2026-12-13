@@ -29,6 +29,7 @@ import platform
 
 from .firmware_flash_gui import Ui_Firmware
 from .flashing_tool import create_tool, is_valid_firmware
+from .machine import Brand, Machine
 from . import utils
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
@@ -60,6 +61,7 @@ class FirmwareFlash(QDialog):
         self.__flashing = False
         self.__logger = logging.getLogger(type(self).__name__)
         self.__app_context = parent.app_context
+        self.__prefs = parent.prefs
 
         self.ui = Ui_Firmware()
         self.ui.setupUi(self)
@@ -79,6 +81,8 @@ class FirmwareFlash(QDialog):
         self.machine_selected()
 
     def open(self) -> None:
+        # Offer the firmwares of the machine set in the preferences
+        self.select_brand(Machine(self.__prefs.value("machine")).brand)
         utils.populate_ports(self.ui.port_combo_box)
         self.port_selected()
         self.show()
@@ -114,6 +118,12 @@ class FirmwareFlash(QDialog):
         for machine_key in self.json_object["machine_type"]:
             display_name = self.machine_display_names.get(machine_key, machine_key)
             self.ui.machine_combo_box.addItem(display_name, machine_key)
+
+    def select_brand(self, brand: Brand) -> None:
+        """Select the firmwares of a machine brand, if there are any."""
+        index = self.ui.machine_combo_box.findData(brand.value)
+        if index >= 0:
+            self.ui.machine_combo_box.setCurrentIndex(index)
 
     def machine_selected(self) -> None:
         """Signal on machine_combo_box index changed.
