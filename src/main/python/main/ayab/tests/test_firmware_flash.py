@@ -18,6 +18,7 @@
 #       Andreas Müller, Christian Gerbrandt
 #    https://github.com/AllYarnsAreBeautiful/ayab-desktop
 
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,7 +26,7 @@ from typing import Any, cast
 from unittest import mock
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QItemSelectionModel
+from PySide6.QtCore import QCoreApplication, QItemSelectionModel, QTimer
 from PySide6.QtWidgets import QApplication
 
 from .. import utils
@@ -132,4 +133,54 @@ def test_flash_can_be_retried_after_failure(dialog: FirmwareFlash) -> None:
     ui.firmware_list.setCurrentRow(0)
     with mock.patch.object(dialog, "_flash", return_value=False):
         assert not dialog.execute_flash_command()
+    assert ui.flash_firmware.isEnabled()
+
+
+def test_flash_runs_in_a_worker_thread(dialog: FirmwareFlash) -> None:
+    ui = dialog.ui
+    ui.machine_combo_box.setCurrentIndex(1)
+    ui.controller_list.setCurrentRow(0)
+    ui.firmware_list.setCurrentRow(0)
+    dialog.show()
+    seen: dict[str, Any] = {}
+    gui_checked = threading.Event()
+
+    def check_gui() -> None:
+        # Runs in the GUI thread while flashing: the event loop is running,
+        # but the dialog can neither be used nor closed
+        seen["enabled"] = dialog.isEnabled()
+        dialog.reject()
+        seen["visible"] = dialog.isVisible()
+        gui_checked.set()
+
+    def flash(args: list[str]) -> None:
+        seen["worker"] = threading.current_thread() is not threading.main_thread()
+        assert gui_checked.wait(timeout=5)
+
+    QTimer.singleShot(0, check_gui)
+    with (
+        mock.patch("esptool.main", side_effect=flash),
+        mock.patch.object(utils, "display_blocking_popup") as popup_mock,
+    ):
+        assert dialog.execute_flash_command()
+    assert seen == {"worker": True, "enabled": False, "visible": True}
+    assert dialog.isEnabled()
+    popup_mock.assert_called_once_with("Flashing done!")
+
+
+@pytest.mark.parametrize("error", [RuntimeError("esptool"), ValueError("bug")])
+def test_flash_error_in_worker_is_reported(
+    dialog: FirmwareFlash, error: Exception
+) -> None:
+    ui = dialog.ui
+    ui.machine_combo_box.setCurrentIndex(1)
+    ui.controller_list.setCurrentRow(0)
+    ui.firmware_list.setCurrentRow(0)
+    with (
+        mock.patch("esptool.main", side_effect=error),
+        mock.patch.object(utils, "display_blocking_popup") as popup_mock,
+    ):
+        assert not dialog.execute_flash_command()
+    popup_mock.assert_called_once_with(mock.ANY, "error")
+    assert dialog.isEnabled()
     assert ui.flash_firmware.isEnabled()
