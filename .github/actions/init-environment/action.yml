@@ -69,7 +69,7 @@ runs:
         cd "$firmware_dir"
         firmware_file=ayab_monolithic_uno.hex
         url=https://github.com/AllYarnsAreBeautiful/ayab-firmware/releases/download/$match/$firmware_file
-        curl --fail --silent --show-error --location -O "$url"
+        curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' -O "$url"
         if [[ ! -s "$firmware_file" ]]; then
           echo "Error: could not download firmware release matching manifest"
           exit 1

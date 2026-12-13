@@ -357,7 +357,8 @@ jobs:
 
       - name: Convert to AppImage
         run: |
-          wget -c https://github.com/$(wget -q https://github.com/probonopd/go-appimage/releases/expanded_assets/continuous -O - | grep appimagetool-.*-x86_64.AppImage | head -n 1 | cut -d '"' -f 2)
+          appimagetool_path=$(curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/probonopd/go-appimage/releases/expanded_assets/continuous | grep 'appimagetool-.*-x86_64.AppImage' | head -n 1 | cut -d '"' -f 2)
+          curl -fsSL --proto '=https' --proto-redir '=https' -O "https://github.com${appimagetool_path}"
           chmod +x appimagetool-*-x86_64.AppImage
           chmod 755 squashfs-root
           sudo apt install appstream
