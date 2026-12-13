@@ -39,7 +39,6 @@ jobs:
         run: |
           choco install vcredist2010 # fixes dependency on msvcr100.dll
           choco install vcredist2012 # fixes dependency on msvcr110.dll
-          python -m pip install --upgrade pip
           python -m pip install -r requirements.build.txt
 
       - name: Convert UI and translation files
@@ -273,8 +272,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y avrdude libasound2-dev
-          python -m pip install --upgrade pip
-          python -m pip install --upgrade setuptools
           python -m pip install -r requirements.build.txt
 
       - name: Convert UI and translation files
