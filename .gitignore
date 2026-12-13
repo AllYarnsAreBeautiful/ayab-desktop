@@ -16,6 +16,9 @@ package_version
 # Binaries
 *.o
 *.hex
+# Firmwares downloaded by the build workflow
+/src/main/resources/base/ayab/firmware/brother/
+/src/main/resources/base/ayab/firmware/silverreed/
 # Obsolete Directories
 documents/
 patterns/
