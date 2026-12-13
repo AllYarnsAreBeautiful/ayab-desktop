@@ -33,7 +33,7 @@ build = [
     "pyinstaller-hooks-contrib==2026.7",
 ]
 dev = [
-    "pytest==7.4.2",
+    "pytest==9.0.3",
     "mock==3.0.5",
     "pre-commit==3.6.2",
     "mypy==1.9.0",
