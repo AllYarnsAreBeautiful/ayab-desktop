@@ -19,7 +19,7 @@
 #    https://github.com/AllYarnsAreBeautiful/ayab-desktop
 
 from __future__ import annotations
-from PySide6.QtCore import QCoreApplication, Qt
+from PySide6.QtCore import QCoreApplication, QEventLoop, QThread, Qt
 from PySide6.QtWidgets import QDialog, QListWidget, QListWidgetItem
 
 import json
@@ -28,9 +28,9 @@ import os
 import platform
 
 from .firmware_flash_gui import Ui_Firmware
-from .flashing_tool import FlashingError, create_tool, is_valid_firmware
+from .flashing_tool import create_tool, is_valid_firmware
 from . import utils
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
 if TYPE_CHECKING:
     from .ayab import GuiMain
@@ -57,6 +57,7 @@ class FirmwareFlash(QDialog):
     def __init__(self, parent: GuiMain):
         # TODO: add creator that does not depend from super to ease testing.
         super().__init__()
+        self.__flashing = False
         self.__logger = logging.getLogger(type(self).__name__)
         self.__app_context = parent.app_context
 
@@ -89,6 +90,11 @@ class FirmwareFlash(QDialog):
         self.ui.controller_list.clearSelection()
         self.accept()
         return True
+
+    def reject(self) -> None:
+        """Esc key or window close button: ignored while flashing."""
+        if not self.__flashing:
+            super().reject()
 
     def load_json(self) -> None:
         self.json_object = self.parse_json("")
@@ -229,10 +235,11 @@ class FirmwareFlash(QDialog):
             )
             return False
 
-        try:
-            tool.flash(os_name, self.port, firmware_path, self.__app_context)
-        except FlashingError as e:
-            self.__logger.error("Error flashing firmware: %s", e)
+        error = self._run_in_worker(
+            lambda: tool.flash(os_name, self.port, firmware_path, self.__app_context)
+        )
+        if error is not None:
+            self.__logger.error("Error flashing firmware: %r", error)
             utils.display_blocking_popup(
                 QCoreApplication.translate(
                     "Firmware",
@@ -242,3 +249,41 @@ class FirmwareFlash(QDialog):
             )
             return False
         return True
+
+    def _run_in_worker(self, function: Callable[[], None]) -> Optional[Exception]:
+        """Run `function` in a worker thread, keeping the GUI responsive.
+
+        Flashing can take a minute (ESP32-C3). The dialog is disabled
+        meanwhile, and the popups are left to the caller, in the GUI thread.
+        Returns the exception raised by `function`, if any.
+        """
+        worker = _Worker(function)
+        loop = QEventLoop()
+        # Queued: delivered by `loop.exec()`, even if the worker ends before it
+        worker.finished.connect(loop.quit)
+        self.__flashing = True
+        self.setEnabled(False)
+        try:
+            worker.start()
+            loop.exec()
+            worker.wait()
+        finally:
+            self.setEnabled(True)
+            self.__flashing = False
+        return worker.error
+
+
+class _Worker(QThread):
+    """Thread running a function, keeping the exception it raises."""
+
+    def __init__(self, function: Callable[[], None]):
+        super().__init__()
+        self.__function = function
+        self.error: Optional[Exception] = None
+
+    def run(self) -> None:
+        try:
+            self.__function()
+        # Also unexpected errors: they must not be taken for a success
+        except Exception as e:
+            self.error = e

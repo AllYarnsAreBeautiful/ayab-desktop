@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 from unittest import mock
 
+import esptool
 import pytest
 
 from ..flashing_tool import (
@@ -180,5 +181,8 @@ def test_esptool_bad_port_raises_flashing_error(firmware: str) -> None:
     # Unmocked: esptool cannot open the port
     tool = EspTool(chip="esp32c3")
     app_context = FakeAppContext()
-    with pytest.raises(FlashingError):
+    with pytest.raises(FlashingError) as exc_info:
         tool.flash("Darwin", "/dev/nonexistent-ayab-port", firmware, app_context)
+    # Raised when opening the port, not earlier (e.g. by stream handling)
+    assert isinstance(exc_info.value.__cause__, esptool.util.FatalError)
+    assert "/dev/nonexistent-ayab-port" in str(exc_info.value.__cause__)
