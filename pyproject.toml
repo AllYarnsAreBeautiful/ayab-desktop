@@ -23,6 +23,8 @@ dependencies = [
     "wakepy==0.10.1",
     "zeroconf==0.147.0",
     "websockets==15.0.1",
+    # Flashes the ESP32-C3 (Silver Reed firmware), called in-process
+    "esptool==5.7.0",
     "setuptools==84.1.0",
     "pywin32; sys_platform == 'win32'",
 ]
@@ -47,6 +49,13 @@ dev = [
 # This is an application, not a library: do not build/install it into the venv
 package = false
 default-groups = ["build", "dev"]
+# esptool dependencies with native code, pinned for the macOS universal2 build
+# (see build-multi-os.yml): cryptography has no x86_64 macOS wheels from 49
+constraint-dependencies = [
+    "cryptography==48.0.1",
+    "cffi==2.1.1",
+    "PyYAML==6.0.4",
+]
 
 [tool.uv.sources]
 fbs = { git = "https://github.com/AllYarnsAreBeautiful/fbs", rev = "21d7cee4ef4d5fddc35173b5f00d9dc16820bfcc" }
@@ -64,5 +73,5 @@ exclude = [
 ]
 
 [[tool.mypy.overrides]]
-module = ["simpleaudio", "sliplib", "fbs_runtime.*"]
+module = ["esptool", "simpleaudio", "sliplib", "fbs_runtime.*"]
 ignore_missing_imports = true
