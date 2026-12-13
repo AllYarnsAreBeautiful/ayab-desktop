@@ -107,7 +107,7 @@ class Engine(SignalSender, QDockWidget):
         self.setWindowTitle(
             QCoreApplication.translate("Dock", "Machine")
             + ": "
-            + Machine(self.config.machine).name
+            + Machine(self.config.machine).label
         )
 
     def __disable_status_tab(self) -> None:
