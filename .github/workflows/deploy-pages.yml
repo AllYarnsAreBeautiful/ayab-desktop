@@ -20,7 +20,7 @@ jobs:
           mkdir -p docs/html
           touch docs/html/.nojekyll
       - name: Deploy to pages
-        uses: DenverCoder1/doxygen-github-pages-action@v1.3.1
+        uses: DenverCoder1/doxygen-github-pages-action@60e8d33d954eafb4d54710db8130fb0ad8f7d157 # v1.3.1
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           branch: gh-pages
