@@ -21,11 +21,13 @@
 from __future__ import annotations
 from enum import Enum, auto
 
+from ..machine import Brand
 from ..signal_sender import SignalSender
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ..ayab import GuiMain
+    from .options import OptionsTab
 
 
 class Output(Enum):
@@ -44,6 +46,15 @@ class Output(Enum):
     KNITTING_FINISHED = auto()
 
 
+# What to do so that the firmware detects the carriage, by machine brand
+WAIT_FOR_INIT_MESSAGES: dict[Brand, str] = {
+    Brand.BROTHER: "Please start machine. (Set the carriage to mode KC-I "
+    + "or KC-II and move the carriage over the left turn mark).",
+    Brand.SILVERREED: "Place the point cams on either side of the pattern, "
+    + "then move the carriage a few needles in the direction of the first row",
+}
+
+
 class FeedbackHandler(SignalSender):
     """Polymorphic dispatch of notification signals on KnitOutput.
 
@@ -51,8 +62,9 @@ class FeedbackHandler(SignalSender):
     @date   July 2020
     """
 
-    def __init__(self, parent: GuiMain):
+    def __init__(self, parent: GuiMain, config: OptionsTab):
         super().__init__(parent.signal_receiver)
+        self.__config = config
 
     def handle(self, result: Output) -> None:
         method = "_" + result.name.lower()
@@ -79,10 +91,7 @@ class FeedbackHandler(SignalSender):
         self.emit_notification("Error opening serial port")
 
     def _wait_for_init(self) -> None:
-        self.emit_notification(
-            "Please start machine. (Set the carriage to mode KC-I "
-            + "or KC-II and move the carriage over the left turn mark)."
-        )
+        self.emit_notification(WAIT_FOR_INIT_MESSAGES[self.__config.machine.brand])
 
     def _error_wrong_api(self) -> None:
         self.emit_popup(
