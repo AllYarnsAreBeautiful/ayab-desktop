@@ -77,7 +77,7 @@ class Engine(SignalSender, QDockWidget):
 
         self.pattern: Pattern = None  # type:ignore
         self.control = Control(parent, self)
-        self.__feedback = FeedbackHandler(parent)
+        self.__feedback = FeedbackHandler(parent, self.config)
         self.__logger = logging.getLogger(type(self).__name__)
 
     @Slot()
