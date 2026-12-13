@@ -51,7 +51,7 @@ WAIT_FOR_INIT_MESSAGES: dict[Brand, str] = {
     Brand.BROTHER: "Please start machine. (Set the carriage to mode KC-I "
     + "or KC-II and move the carriage over the left turn mark).",
     Brand.SILVERREED: "Place the point cams on either side of the pattern, "
-    + "then move the carriage a few needles in the direction of the first row",
+    + "then move the carriage a few needles in the direction of the first row.",
 }
 
 
