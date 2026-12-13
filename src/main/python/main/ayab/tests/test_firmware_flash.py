@@ -29,7 +29,7 @@ import pytest
 from PySide6.QtCore import QCoreApplication, QItemSelectionModel, QTimer
 from PySide6.QtWidgets import QApplication
 
-from .. import utils
+from .. import firmware_flash, utils
 from ..firmware_flash import FirmwareFlash
 
 # src/main/resources/base
@@ -136,6 +136,12 @@ def test_flash_can_be_retried_after_failure(dialog: FirmwareFlash) -> None:
     assert ui.flash_firmware.isEnabled()
 
 
+def downloaded_firmware() -> Any:
+    """Let the firmware validation pass: the firmwares are not versioned
+    (they are only downloaded by `mise run firmware`)."""
+    return mock.patch.object(firmware_flash, "is_valid_firmware", return_value=True)
+
+
 def test_flash_runs_in_a_worker_thread(dialog: FirmwareFlash) -> None:
     ui = dialog.ui
     ui.machine_combo_box.setCurrentIndex(1)
@@ -159,10 +165,12 @@ def test_flash_runs_in_a_worker_thread(dialog: FirmwareFlash) -> None:
 
     QTimer.singleShot(0, check_gui)
     with (
-        mock.patch("esptool.main", side_effect=flash),
+        downloaded_firmware(),
+        mock.patch("esptool.main", side_effect=flash) as main_mock,
         mock.patch.object(utils, "display_blocking_popup") as popup_mock,
     ):
         assert dialog.execute_flash_command()
+    main_mock.assert_called_once()
     assert seen == {"worker": True, "enabled": False, "visible": True}
     assert dialog.isEnabled()
     popup_mock.assert_called_once_with("Flashing done!")
@@ -177,10 +185,13 @@ def test_flash_error_in_worker_is_reported(
     ui.controller_list.setCurrentRow(0)
     ui.firmware_list.setCurrentRow(0)
     with (
-        mock.patch("esptool.main", side_effect=error),
+        downloaded_firmware(),
+        mock.patch("esptool.main", side_effect=error) as main_mock,
         mock.patch.object(utils, "display_blocking_popup") as popup_mock,
     ):
         assert not dialog.execute_flash_command()
+    # The error comes from the tool, not from the firmware validation
+    main_mock.assert_called_once()
     popup_mock.assert_called_once_with(mock.ANY, "error")
     assert dialog.isEnabled()
     assert ui.flash_firmware.isEnabled()
