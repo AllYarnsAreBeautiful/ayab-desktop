@@ -246,8 +246,8 @@ class EspTool(FlashingTool):
 
                 esptool.main(args)
         # esptool raises SystemExit on usage errors: it must not quit AYAB,
-        # so it is deliberately turned into a FlashingError
-        except (Exception, SystemExit) as e:  # NOSONAR (python:S5754)
+        # so it is deliberately turned into a FlashingError (Sonar python:S5754)
+        except (Exception, SystemExit) as e:  # NOSONAR
             self._logger.error("esptool output: %s", output.getvalue())
             raise FlashingError(f"esptool failed: {e!r}") from e
         self._logger.debug("esptool output: %s", output.getvalue())
