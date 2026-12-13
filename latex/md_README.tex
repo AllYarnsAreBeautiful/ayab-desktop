@@ -4,25 +4,27 @@ This is the GUI interface for AYAB.
 
 For information on how to install the release version of the software, see \href{http://manual.ayab-knitting.com}{\texttt{ http\+://manual.\+ayab-\/knitting.\+com}}\hypertarget{md_README_autotoc_md11}{}\doxysection{Branching Model}\label{md_README_autotoc_md11}
 {\bfseries{Development of the latest and upcoming features happens on the \textquotesingle{}main\textquotesingle{} branch.}} For each major release, a dedicated maintenance branch is created to manage bug fixes, security patches, and backporting for that specific release. These branches follow the naming convention $<$version$>$-\/maint (e.\+g. {\itshape 0.\+95-\/maint}). This approach allows us to continue forward development while ensuring stability and long-\/term support for previous versions.\hypertarget{md_README_autotoc_md12}{}\doxysection{Running from Source \& Development}\label{md_README_autotoc_md12}
-The AYAB desktop software runs using Python 3.\+11. ~\newline
- The Python module dependencies are split across {\bfseries{runtime dependencies}}, which are in {\itshape requirements.\+build.\+txt} and {\bfseries{development dependencies}}, found in {\itshape requirements.\+txt}.
+The AYAB desktop software runs using Python 3.\+11.
 
-This repository uses \href{https://pre-commit.com/}{\texttt{ pre-\/commit}} hooks. After cloning the repo and installing the development dependencies, you should run {\ttfamily pre-\/commit install} to set up the git hook scripts. \hypertarget{md_README_autotoc_md13}{}\doxysubsection{Platform-\/\+Specific Setup}\label{md_README_autotoc_md13}
+The development toolchain (Python and \href{https://docs.astral.sh/uv/}{\texttt{ uv}}) is managed by \href{https://mise.jdx.dev}{\texttt{ mise}}, and the Python dependencies are managed by uv\+:
+
+
+\begin{DoxyItemize}
+\item {\ttfamily mise.\+toml} pins the Python and uv versions.
+\item {\ttfamily pyproject.\+toml} declares the dependencies\+: the application dependencies, plus a {\ttfamily build} group (Py\+Installer) and a {\ttfamily dev} group (pytest, mypy, pre-\/commit…).
+\item {\ttfamily uv.\+lock} pins the exact version of every package, including indirect dependencies. It is the single source of truth for dependency versions, locally and in CI.
+\end{DoxyItemize}\hypertarget{md_README_autotoc_md13}{}\doxysubsection{Platform-\/\+Specific Setup}\label{md_README_autotoc_md13}
 $<$details$>$
 
 For flashing the firmware, avrdude has to be available on your system. To build or run the application, you will also need the system libraries required by Qt 6; installing the Qt 6 development tools is a concise (if heavy-\/handed) way of bringing in these dependencies.\hypertarget{md_README_autotoc_md14}{}\doxysubsubsection{Debian/\+Ubuntu}\label{md_README_autotoc_md14}
 
 \begin{DoxyCode}{0}
-\DoxyCodeLine{sudo add-\/apt-\/repository -\/y ppa:deadsnakes/ppa}
-\DoxyCodeLine{sudo apt update}
-\DoxyCodeLine{sudo apt install python3.11 python3.11-\/dev python3.11-\/venv}
 \DoxyCodeLine{sudo apt install libasound2-\/dev avrdude qt6-\/tools-\/dev-\/tools build-\/essential}
 
 \end{DoxyCode}
  \hypertarget{md_README_autotoc_md15}{}\doxysubsubsection{open\+SUSE}\label{md_README_autotoc_md15}
 
 \begin{DoxyCode}{0}
-\DoxyCodeLine{sudo zypper install python311 python311-\/pip python311-\/virtualenv python311-\/devel}
 \DoxyCodeLine{sudo zypper install libasound2 alsa-\/devel avrdude qt6-\/tools-\/dev-\/tools build-\/essential}
 
 \end{DoxyCode}
@@ -41,93 +43,69 @@ Windows
 
 AYAB requires Windows version 10 or later.
 
-Run Anaconda Powershell as administrator and install git. 
+Install \href{https://git-scm.com/download/win}{\texttt{ Git for Windows}} and mise, for instance with winget\+: 
 \begin{DoxyCode}{0}
-\DoxyCodeLine{conda install git}
+\DoxyCodeLine{winget install Git.Git jdx.mise}
 
 \end{DoxyCode}
- Now you can download the git repository with\+: 
-\begin{DoxyCode}{0}
-\DoxyCodeLine{git clone https://github.com/AllYarnsAreBeautiful/ayab-\/desktop}
-\DoxyCodeLine{cd ayab-\/desktop}
-
-\end{DoxyCode}
- Next, create a virtual environment for AYAB\+: 
-\begin{DoxyCode}{0}
-\DoxyCodeLine{conda create -\/-\/name ayab -\/c conda-\/forge python=3.11 pip}
-
-\end{DoxyCode}
- Activate the virtual environment. The command prompt should now display {\ttfamily (ayab)} at the beginning of each line. 
-\begin{DoxyCode}{0}
-\DoxyCodeLine{conda activate ayab}
-
-\end{DoxyCode}
- (You may skip the virtual environment setup below.)
-
-You will also need to download and install Perl from \href{https://www.perl.org/get.html}{\texttt{ https\+://www.\+perl.\+org/get.\+html}}. $<$/details$>$
+ Then {\bfseries{open a new terminal}} (Power\+Shell, {\ttfamily cmd} or Git Bash)\+: a terminal opened before the installation does not see the updated {\ttfamily PATH}. $<$/details$>$
 
 $<$details$>$
 
 mac\+OS
 
-You can install Git using Homebrew\+: 
-\begin{DoxyCode}{0}
-\DoxyCodeLine{brew install git}
-
-\end{DoxyCode}
- You will also need the Xcode command line tools\+: 
+Install the Xcode command line tools (they also provide Git) and mise, for instance with Homebrew\+: 
 \begin{DoxyCode}{0}
 \DoxyCodeLine{xcode-\/select -\/-\/install}
+\DoxyCodeLine{brew install mise}
 
 \end{DoxyCode}
- Install python from \href{https://www.python.org/ftp/python/3.11.8/python-3.11.8-macos11.pkg}{\texttt{ the official universal2 installer}}. (Conda does not produce universal binaries) ~\newline
+ Python itself is installed by mise (see below)\+: there is no need to install it separately.
 
+The Python installed by mise is not universal2, so a local {\ttfamily mise run build} produces an app for your Mac\textquotesingle{}s architecture only. Universal2 release builds are done in CI. $<$/details$>$\hypertarget{md_README_autotoc_md17}{}\doxysubsection{Universal Setup Steps}\label{md_README_autotoc_md17}
+Once platform-\/specific setup is complete (on Linux, \href{https://mise.jdx.dev/getting-started.html}{\texttt{ install mise}} too), you can optionally \href{https://mise.jdx.dev/getting-started.html\#activate-mise}{\texttt{ activate mise in your shell}} so that the right Python and the project virtual environment are picked up automatically when you enter the repository.
 
-If you encounter the pip {\ttfamily SSL\+:TLSV1\+\_\+\+ALERT\+\_\+\+PROTOCOL\+\_\+\+VERSION} problem\+: 
-\begin{DoxyCode}{0}
-\DoxyCodeLine{curl https://bootstrap.pypa.io/get-\/pip.py | python}
-
-\end{DoxyCode}
- $<$/details$>$\hypertarget{md_README_autotoc_md17}{}\doxysubsection{Universal Setup Steps}\label{md_README_autotoc_md17}
-Once platform-\/specific setup is complete, download the git repository\+: 
+Download the git repository\+: 
 \begin{DoxyCode}{0}
 \DoxyCodeLine{git clone https://github.com/AllYarnsAreBeautiful/ayab-\/desktop}
 \DoxyCodeLine{cd ayab-\/desktop}
 
 \end{DoxyCode}
- Create a virtual environment for AYAB\+: 
+ Install Python and uv, then set up the development environment\+: 
 \begin{DoxyCode}{0}
-\DoxyCodeLine{python3.11 -\/m venv .venv }
+\DoxyCodeLine{mise trust}
+\DoxyCodeLine{mise install}
+\DoxyCodeLine{mise run setup}
 
 \end{DoxyCode}
- Now activate the virtual environment. The command prompt should now display {\ttfamily (.venv)} at the beginning of each line. 
+ {\ttfamily mise run setup} fetches the example patterns (git submodule), creates the virtual environment ({\ttfamily .venv}) with all dependencies from {\ttfamily uv.\+lock}, generates the Python modules for the Qt {\ttfamily .ui}/{\ttfamily .qrc} files and the translation files ({\ttfamily scripts/generate.\+py}), and installs the \href{https://pre-commit.com/}{\texttt{ pre-\/commit}} git hooks.
+
+Re-\/run {\ttfamily mise run generate} whenever a {\ttfamily .ui}, {\ttfamily .qrc} or translation file changes (e.\+g. after a {\ttfamily git pull}).
+
+Finally, start AYAB with 
 \begin{DoxyCode}{0}
-\DoxyCodeLine{source .venv/bin/activate}
+\DoxyCodeLine{mise run start}
 
 \end{DoxyCode}
- Install the remaining prerequisites with\+: 
+ It regenerates the UI files first if needed, so you can also use it right after a {\ttfamily git pull}.
+
+Common tasks are defined in {\ttfamily mise.\+toml} ({\ttfamily mise tasks} lists them)\+: 
 \begin{DoxyCode}{0}
-\DoxyCodeLine{python -\/m pip install -\/-\/upgrade pip}
-\DoxyCodeLine{pip install -\/-\/upgrade setuptools}
-\DoxyCodeLine{pip install -\/r requirements.txt}
+\DoxyCodeLine{mise run start    \# run AYAB (regenerates the UI files first if needed)}
+\DoxyCodeLine{mise run ci       \# lint, tests and type checking, as in the "{}Python Tests"{} workflow}
+\DoxyCodeLine{mise run build    \# generate UI files, freeze the app and create the installer}
 
 \end{DoxyCode}
-
-
-Next, convert the Py\+Side6 {\ttfamily .ui} files and generate the translation files\+: 
+ To run other commands in the project environment, prefix them with {\ttfamily mise exec -\/-\/} (e.\+g. {\ttfamily mise exec -\/-\/ uv run pytest -\/k pattern}); the prefix is not needed if mise is activated in your shell.\hypertarget{md_README_autotoc_md18}{}\doxysubsection{Managing dependencies}\label{md_README_autotoc_md18}
+Edit dependencies with uv rather than by hand, so that {\ttfamily uv.\+lock} stays up to date\+: 
 \begin{DoxyCode}{0}
-\DoxyCodeLine{bash ./setup-\/environment.ps1}
+\DoxyCodeLine{uv add <package>==<version>             \# application dependency}
+\DoxyCodeLine{uv add -\/-\/group dev <package>==<version> \# development tool}
+\DoxyCodeLine{uv lock -\/-\/upgrade-\/package <package>     \# upgrade a single package}
 
 \end{DoxyCode}
-
-
-Finally, you can start AYAB with 
-\begin{DoxyCode}{0}
-\DoxyCodeLine{fbs run}
-
-\end{DoxyCode}
-\hypertarget{md_README_autotoc_md18}{}\doxysection{CI/\+CD on Git\+Hub}\label{md_README_autotoc_md18}
-\hypertarget{md_README_autotoc_md19}{}\doxysubsection{Triggering a new build}\label{md_README_autotoc_md19}
+ A pre-\/commit hook checks that {\ttfamily uv.\+lock} is up to date with {\ttfamily pyproject.\+toml} when you commit.\hypertarget{md_README_autotoc_md19}{}\doxysection{CI/\+CD on Git\+Hub}\label{md_README_autotoc_md19}
+\hypertarget{md_README_autotoc_md20}{}\doxysubsection{Triggering a new build}\label{md_README_autotoc_md20}
 A new build is triggered when a new tag is created, either starting with
 
 
@@ -138,7 +116,7 @@ A new build is triggered when a new tag is created, either starting with
 
 Convention for the test-\/tag is to suffix the current date in the YYMMdd format. If there is already an existing test build for a single day, attach a letter. The test tags and releases will be manually removed from time for a better overview.
 
-The tag can be pushed from your local environment, or via the \href{https://github.com/AllYarnsAreBeautiful/ayab-desktop/releases/new}{\texttt{ \char`\"{}\+Draft a new Release\char`\"{}}} button on the Git\+Hub website.\hypertarget{md_README_autotoc_md20}{}\doxysubsection{Choosing the firmware release to be bundled with the build}\label{md_README_autotoc_md20}
+The tag can be pushed from your local environment, or via the \href{https://github.com/AllYarnsAreBeautiful/ayab-desktop/releases/new}{\texttt{ \char`\"{}\+Draft a new Release\char`\"{}}} button on the Git\+Hub website.\hypertarget{md_README_autotoc_md21}{}\doxysubsection{Choosing the firmware release to be bundled with the build}\label{md_README_autotoc_md21}
 The CI automatically downloads a given firmware release from the \href{https://github.com/AllYarnsAreBeautiful/ayab-firmware}{\texttt{ ayab-\/firmware repo}} and packs it into the Desktop release. The name of the firmware release is chosen in \href{https://github.com/AllYarnsAreBeautiful/ayab-desktop/blob/1.0.0-dev/src/main/resources/base/ayab/firmware/manifest.txt}{\texttt{ this manifest file}} in the ayab-\/desktop repo.
 
 Whenever building from source, you should ensure that the firmware is available as a compiled hex file is available at {\ttfamily main/resources/base/ayab/firmware/firmware.\+hex}. You can either compile the firmware and upload it through other means (e.\+g. VSCode with Platform\+IO), or compile and then drop it into the right path in the desktop directory, making it available for the flash through AYAB desktop. 

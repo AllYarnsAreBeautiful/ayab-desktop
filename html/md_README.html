@@ -75,23 +75,23 @@ Branching Model</h1>
 <p><b>Development of the latest and upcoming features happens on the 'main' branch.</b> For each major release, a dedicated maintenance branch is created to manage bug fixes, security patches, and backporting for that specific release. These branches follow the naming convention &lt;version&gt;-maint (e.g. <em>0.95-maint</em>). This approach allows us to continue forward development while ensuring stability and long-term support for previous versions.</p>
 <h1><a class="anchor" id="autotoc_md12"></a>
 Running from Source &amp; Development</h1>
-<p>The AYAB desktop software runs using Python 3.11. <br  />
- The Python module dependencies are split across <b>runtime dependencies</b>, which are in <em>requirements.build.txt</em> and <b>development dependencies</b>, found in <em>requirements.txt</em>.</p>
-<p>This repository uses <a href="https://pre-commit.com/">pre-commit</a> hooks. After cloning the repo and installing the development dependencies, you should run <code>pre-commit install</code> to set up the git hook scripts. </p>
+<p>The AYAB desktop software runs using Python 3.11.</p>
+<p>The development toolchain (Python and <a href="https://docs.astral.sh/uv/">uv</a>) is managed by <a href="https://mise.jdx.dev">mise</a>, and the Python dependencies are managed by uv:</p>
+<ul>
+<li><code>mise.toml</code> pins the Python and uv versions.</li>
+<li><code>pyproject.toml</code> declares the dependencies: the application dependencies, plus a <code>build</code> group (PyInstaller) and a <code>dev</code> group (pytest, mypy, pre-commit…).</li>
+<li><code>uv.lock</code> pins the exact version of every package, including indirect dependencies. It is the single source of truth for dependency versions, locally and in CI.</li>
+</ul>
 <h2><a class="anchor" id="autotoc_md13"></a>
 Platform-Specific Setup</h2>
 <p>&lt;details&gt;</p>
 <p>For flashing the firmware, avrdude has to be available on your system. To build or run the application, you will also need the system libraries required by Qt 6; installing the Qt 6 development tools is a concise (if heavy-handed) way of bringing in these dependencies.</p>
 <h3><a class="anchor" id="autotoc_md14"></a>
 Debian/Ubuntu</h3>
-<div class="fragment"><div class="line">sudo add-apt-repository -y ppa:deadsnakes/ppa</div>
-<div class="line">sudo apt update</div>
-<div class="line">sudo apt install python3.11 python3.11-dev python3.11-venv</div>
-<div class="line">sudo apt install libasound2-dev avrdude qt6-tools-dev-tools build-essential</div>
+<div class="fragment"><div class="line">sudo apt install libasound2-dev avrdude qt6-tools-dev-tools build-essential</div>
 </div><!-- fragment --> <h3><a class="anchor" id="autotoc_md15"></a>
 openSUSE</h3>
-<div class="fragment"><div class="line">sudo zypper install python311 python311-pip python311-virtualenv python311-devel</div>
-<div class="line">sudo zypper install libasound2 alsa-devel avrdude qt6-tools-dev-tools build-essential</div>
+<div class="fragment"><div class="line">sudo zypper install libasound2 alsa-devel avrdude qt6-tools-dev-tools build-essential</div>
 </div><!-- fragment --> <h3><a class="anchor" id="autotoc_md16"></a>
 All Distributions</h3>
 <p>To be able to communicate with your Arduino, it might be necessary to add the rights for USB communication by adding your user to some groups. </p><div class="fragment"><div class="line">sudo usermod -aG tty [userName]</div>
@@ -100,35 +100,39 @@ All Distributions</h3>
 <p>&lt;details&gt;</p>
 <p>Windows</p>
 <p>AYAB requires Windows version 10 or later.</p>
-<p>Run Anaconda Powershell as administrator and install git. </p><div class="fragment"><div class="line">conda install git</div>
-</div><!-- fragment --><p> Now you can download the git repository with: </p><div class="fragment"><div class="line">git clone https://github.com/AllYarnsAreBeautiful/ayab-desktop</div>
-<div class="line">cd ayab-desktop</div>
-</div><!-- fragment --><p> Next, create a virtual environment for AYAB: </p><div class="fragment"><div class="line">conda create --name ayab -c conda-forge python=3.11 pip</div>
-</div><!-- fragment --><p> Activate the virtual environment. The command prompt should now display <code>(ayab)</code> at the beginning of each line. </p><div class="fragment"><div class="line">conda activate ayab</div>
-</div><!-- fragment --><p> (You may skip the virtual environment setup below.)</p>
-<p>You will also need to download and install Perl from <a href="https://www.perl.org/get.html">https://www.perl.org/get.html</a>. &lt;/details&gt;</p>
+<p>Install <a href="https://git-scm.com/download/win">Git for Windows</a> and mise, for instance with winget: </p><div class="fragment"><div class="line">winget install Git.Git jdx.mise</div>
+</div><!-- fragment --><p> Then <b>open a new terminal</b> (PowerShell, <code>cmd</code> or Git Bash): a terminal opened before the installation does not see the updated <code>PATH</code>. &lt;/details&gt;</p>
 <p>&lt;details&gt;</p>
 <p>macOS</p>
-<p>You can install Git using Homebrew: </p><div class="fragment"><div class="line">brew install git</div>
-</div><!-- fragment --><p> You will also need the Xcode command line tools: </p><div class="fragment"><div class="line">xcode-select --install</div>
-</div><!-- fragment --><p> Install python from <a href="https://www.python.org/ftp/python/3.11.8/python-3.11.8-macos11.pkg">the official universal2 installer</a>. (Conda does not produce universal binaries) <br  />
-</p>
-<p>If you encounter the pip <code>SSL:TLSV1_ALERT_PROTOCOL_VERSION</code> problem: </p><div class="fragment"><div class="line">curl https://bootstrap.pypa.io/get-pip.py | python</div>
-</div><!-- fragment --><p> &lt;/details&gt;</p>
+<p>Install the Xcode command line tools (they also provide Git) and mise, for instance with Homebrew: </p><div class="fragment"><div class="line">xcode-select --install</div>
+<div class="line">brew install mise</div>
+</div><!-- fragment --><p> Python itself is installed by mise (see below): there is no need to install it separately.</p>
+<p>The Python installed by mise is not universal2, so a local <code>mise run build</code> produces an app for your Mac's architecture only. Universal2 release builds are done in CI. &lt;/details&gt;</p>
 <h2><a class="anchor" id="autotoc_md17"></a>
 Universal Setup Steps</h2>
-<p>Once platform-specific setup is complete, download the git repository: </p><div class="fragment"><div class="line">git clone https://github.com/AllYarnsAreBeautiful/ayab-desktop</div>
+<p>Once platform-specific setup is complete (on Linux, <a href="https://mise.jdx.dev/getting-started.html">install mise</a> too), you can optionally <a href="https://mise.jdx.dev/getting-started.html#activate-mise">activate mise in your shell</a> so that the right Python and the project virtual environment are picked up automatically when you enter the repository.</p>
+<p>Download the git repository: </p><div class="fragment"><div class="line">git clone https://github.com/AllYarnsAreBeautiful/ayab-desktop</div>
 <div class="line">cd ayab-desktop</div>
-</div><!-- fragment --><p> Create a virtual environment for AYAB: </p><div class="fragment"><div class="line">python3.11 -m venv .venv </div>
-</div><!-- fragment --><p> Now activate the virtual environment. The command prompt should now display <code>(.venv)</code> at the beginning of each line. </p><div class="fragment"><div class="line">source .venv/bin/activate</div>
-</div><!-- fragment --><p> Install the remaining prerequisites with: </p><div class="fragment"><div class="line">python -m pip install --upgrade pip</div>
-<div class="line">pip install --upgrade setuptools</div>
-<div class="line">pip install -r requirements.txt</div>
-</div><!-- fragment --><p>Next, convert the PySide6 <code>.ui</code> files and generate the translation files: </p><div class="fragment"><div class="line">bash ./setup-environment.ps1</div>
-</div><!-- fragment --><p>Finally, you can start AYAB with </p><div class="fragment"><div class="line">fbs run</div>
-</div><!-- fragment --><h1><a class="anchor" id="autotoc_md18"></a>
+</div><!-- fragment --><p> Install Python and uv, then set up the development environment: </p><div class="fragment"><div class="line">mise trust</div>
+<div class="line">mise install</div>
+<div class="line">mise run setup</div>
+</div><!-- fragment --><p> <code>mise run setup</code> fetches the example patterns (git submodule), creates the virtual environment (<code>.venv</code>) with all dependencies from <code>uv.lock</code>, generates the Python modules for the Qt <code>.ui</code>/<code>.qrc</code> files and the translation files (<code>scripts/generate.py</code>), and installs the <a href="https://pre-commit.com/">pre-commit</a> git hooks.</p>
+<p>Re-run <code>mise run generate</code> whenever a <code>.ui</code>, <code>.qrc</code> or translation file changes (e.g. after a <code>git pull</code>).</p>
+<p>Finally, start AYAB with </p><div class="fragment"><div class="line">mise run start</div>
+</div><!-- fragment --><p> It regenerates the UI files first if needed, so you can also use it right after a <code>git pull</code>.</p>
+<p>Common tasks are defined in <code>mise.toml</code> (<code>mise tasks</code> lists them): </p><div class="fragment"><div class="line">mise run start    # run AYAB (regenerates the UI files first if needed)</div>
+<div class="line">mise run ci       # lint, tests and type checking, as in the &quot;Python Tests&quot; workflow</div>
+<div class="line">mise run build    # generate UI files, freeze the app and create the installer</div>
+</div><!-- fragment --><p> To run other commands in the project environment, prefix them with <code>mise exec --</code> (e.g. <code>mise exec -- uv run pytest -k pattern</code>); the prefix is not needed if mise is activated in your shell.</p>
+<h2><a class="anchor" id="autotoc_md18"></a>
+Managing dependencies</h2>
+<p>Edit dependencies with uv rather than by hand, so that <code>uv.lock</code> stays up to date: </p><div class="fragment"><div class="line">uv add &lt;package&gt;==&lt;version&gt;             # application dependency</div>
+<div class="line">uv add --group dev &lt;package&gt;==&lt;version&gt; # development tool</div>
+<div class="line">uv lock --upgrade-package &lt;package&gt;     # upgrade a single package</div>
+</div><!-- fragment --><p> A pre-commit hook checks that <code>uv.lock</code> is up to date with <code>pyproject.toml</code> when you commit.</p>
+<h1><a class="anchor" id="autotoc_md19"></a>
 CI/CD on GitHub</h1>
-<h2><a class="anchor" id="autotoc_md19"></a>
+<h2><a class="anchor" id="autotoc_md20"></a>
 Triggering a new build</h2>
 <p>A new build is triggered when a new tag is created, either starting with</p>
 <ul>
@@ -137,7 +141,7 @@ Triggering a new build</h2>
 </ul>
 <p>Convention for the test-tag is to suffix the current date in the YYMMdd format. If there is already an existing test build for a single day, attach a letter. The test tags and releases will be manually removed from time for a better overview.</p>
 <p>The tag can be pushed from your local environment, or via the <a href="https://github.com/AllYarnsAreBeautiful/ayab-desktop/releases/new">"Draft a new Release"</a> button on the GitHub website.</p>
-<h2><a class="anchor" id="autotoc_md20"></a>
+<h2><a class="anchor" id="autotoc_md21"></a>
 Choosing the firmware release to be bundled with the build</h2>
 <p>The CI automatically downloads a given firmware release from the <a href="https://github.com/AllYarnsAreBeautiful/ayab-firmware">ayab-firmware repo</a> and packs it into the Desktop release. The name of the firmware release is chosen in <a href="https://github.com/AllYarnsAreBeautiful/ayab-desktop/blob/1.0.0-dev/src/main/resources/base/ayab/firmware/manifest.txt">this manifest file</a> in the ayab-desktop repo.</p>
 <p>Whenever building from source, you should ensure that the firmware is available as a compiled hex file is available at <code>main/resources/base/ayab/firmware/firmware.hex</code>. You can either compile the firmware and upload it through other means (e.g. VSCode with PlatformIO), or compile and then drop it into the right path in the desktop directory, making it available for the flash through AYAB desktop. </p>
