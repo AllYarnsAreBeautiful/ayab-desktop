@@ -245,8 +245,9 @@ class EspTool(FlashingTool):
                 import esptool  # slow to import, only needed here
 
                 esptool.main(args)
-        # esptool raises SystemExit on usage errors: it must not quit AYAB
-        except (Exception, SystemExit) as e:
+        # esptool raises SystemExit on usage errors: it must not quit AYAB,
+        # so it is deliberately turned into a FlashingError
+        except (Exception, SystemExit) as e:  # NOSONAR (python:S5754)
             self._logger.error("esptool output: %s", output.getvalue())
             raise FlashingError(f"esptool failed: {e!r}") from e
         self._logger.debug("esptool output: %s", output.getvalue())
