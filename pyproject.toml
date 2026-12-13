@@ -23,7 +23,7 @@ dependencies = [
     "wakepy==0.10.1",
     "zeroconf==0.147.0",
     "websockets==15.0.1",
-    "setuptools==75.8.0",
+    "setuptools==84.1.0",
     "pywin32; sys_platform == 'win32'",
 ]
 
