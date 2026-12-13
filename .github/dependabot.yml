@@ -8,6 +8,9 @@ updates:
       - "/.github/actions/init-environment" # composite actions are not covered by "/"
     schedule:
       interval: monthly
+    # Only propose versions released at least 7 days ago
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         patterns: ["*"]
