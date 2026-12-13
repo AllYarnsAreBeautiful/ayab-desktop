@@ -36,7 +36,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
-          ref: ${{ inputs.tag }} # empty (default ref) unless called by release.yml
+          # refs/tags/: the tag, even if a branch has the same name; empty (default
+          # ref) unless called by release.yml
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
           fetch-depth: 0 # necessary for `git describe`
           persist-credentials: false
 
@@ -138,7 +140,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
-          ref: ${{ inputs.tag }} # empty (default ref) unless called by release.yml
+          # refs/tags/: the tag, even if a branch has the same name; empty (default
+          # ref) unless called by release.yml
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
           fetch-depth: 0 # necessary for `git describe`
           persist-credentials: false
 
@@ -278,7 +282,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
-          ref: ${{ inputs.tag }} # empty (default ref) unless called by release.yml
+          # refs/tags/: the tag, even if a branch has the same name; empty (default
+          # ref) unless called by release.yml
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
           fetch-depth: 0 # necessary for `git describe`
           persist-credentials: false
 

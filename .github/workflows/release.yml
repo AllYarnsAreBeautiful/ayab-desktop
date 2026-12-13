@@ -31,10 +31,13 @@ on:
 
 permissions: {}
 
-# One release at a time: the running one is never cancelled. A pending run is
-# replaced by a newer one, which releases the commits of both.
+# One automatic release at a time: the running one is never cancelled. GitHub keeps one
+# pending run per group: a pending push run is replaced by a newer one, which
+# releases the commits of both. A resume only builds its own tag, so it gets a
+# group of its own (one per tag): it neither replaces a pending release nor is
+# replaced by one.
 concurrency:
-  group: release
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || 'auto' }}
   cancel-in-progress: false
 
 jobs:

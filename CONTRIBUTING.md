@@ -37,10 +37,12 @@ Releases are automated: when a pull request is merged into `main`, the version n
 | `fix` | a bug fix | patch (1.1.0 → 1.1.1) |
 | `feat` | a new feature | minor (1.1.0 → 1.2.0) |
 | `perf` | a performance improvement | patch |
-| `revert` | reverting an earlier commit (`revert: ...`, or the `Revert "..."` message of `git revert`) | patch |
+| `revert` | reverting an earlier commit (`revert: ...`, or the `Revert "..."` message of `git revert`) | patch (see below for a merge commit) |
 | `docs`, `style`, `refactor`, `test`, `build`, `ci`, `chore` | everything else | none |
 
 A breaking change (`feat!: ...`, or a `BREAKING CHANGE: ...` footer) makes a major release (1.1.0 → 2.0.0).
+
+The message that `git revert -m 1` writes when reverting a merge commit (`Revert "Merge pull request ..."`) is not recognized and makes no release: reword it as `revert: <what is reverted>` (e.g. with `git commit --amend`).
 
 Examples: `fix(firmware): retry the upload after a timeout`, `feat(patterns): add the Silver Reed stitch world patterns`.
 

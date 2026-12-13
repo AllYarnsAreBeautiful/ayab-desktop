@@ -19,6 +19,9 @@ export default {
         // Every revert makes a patch release (see CONTRIBUTING.md). The default
         // rule only matches the reverts whose body has "This reverts commit <sha>."
         // (as git revert writes it), not a plain "revert: ..." commit.
+        // Neither matches the revert of a merge commit by "git revert -m 1"
+        // ("..., reversing changes made to ..."): it must be reworded as
+        // "revert: ..." to make a release (see CONTRIBUTING.md).
         // The default rules are skipped for a commit that a rule here matches:
         // the breaking rule is repeated so that a breaking revert stays major.
         releaseRules: [
