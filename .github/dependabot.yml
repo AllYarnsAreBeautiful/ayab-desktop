@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # Keeps the actions used by the workflows up to date, including those
+  # pinned to a commit SHA (the "# vX.Y.Z" comment is updated with the SHA)
+  - package-ecosystem: github-actions
+    directories:
+      - "/" # .github/workflows
+      - "/.github/actions/init-environment" # composite actions are not covered by "/"
+    schedule:
+      interval: monthly
+    # Only propose versions released at least 7 days ago
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]

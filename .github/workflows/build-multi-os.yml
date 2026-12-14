@@ -39,7 +39,6 @@ jobs:
         run: |
           choco install vcredist2010 # fixes dependency on msvcr100.dll
           choco install vcredist2012 # fixes dependency on msvcr110.dll
-          python -m pip install --upgrade pip
           python -m pip install -r requirements.build.txt
 
       - name: Convert UI and translation files
@@ -90,7 +89,7 @@ jobs:
           Move-Item -Path target\AYABSetup.exe -Destination target\AYAB-${{ steps.vars.outputs.tag }}.exe
 
       - name: Attach installer to release
-        uses: ncipollo/release-action@v1
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         if: steps.vars.outputs.do-release == 'true'
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -242,7 +241,7 @@ jobs:
           path: ${{ steps.diskimage.outputs.path }}
 
       - name: Attach disk image to release
-        uses: ncipollo/release-action@v1
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         if: steps.vars.outputs.do-release == 'true'
         with:
           tag: ${{ steps.vars.outputs.tag }}
@@ -285,8 +284,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y avrdude libasound2-dev
-          python -m pip install --upgrade pip
-          python -m pip install --upgrade setuptools
           python -m pip install -r requirements.build.txt
 
       - name: Convert UI and translation files
@@ -369,7 +366,8 @@ jobs:
 
       - name: Convert to AppImage
         run: |
-          wget -c https://github.com/$(wget -q https://github.com/probonopd/go-appimage/releases/expanded_assets/continuous -O - | grep appimagetool-.*-x86_64.AppImage | head -n 1 | cut -d '"' -f 2)
+          appimagetool_path=$(curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/probonopd/go-appimage/releases/expanded_assets/continuous | grep 'appimagetool-.*-x86_64.AppImage' | head -n 1 | cut -d '"' -f 2)
+          curl -fsSL --proto '=https' --proto-redir '=https' -O "https://github.com${appimagetool_path}"
           chmod +x appimagetool-*-x86_64.AppImage
           chmod 755 squashfs-root
           sudo apt install appstream
@@ -378,7 +376,7 @@ jobs:
           mv ayab-${{ steps.vars.outputs.tag }}-x86_64.AppImage AYAB-${{ steps.vars.outputs.tag }}-x86_64.AppImage
 
       - name: Attach AppImage to release
-        uses: ncipollo/release-action@v1
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         if: steps.vars.outputs.do-release == 'true'
         with:
           token: ${{ secrets.GITHUB_TOKEN }}

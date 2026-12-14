@@ -155,7 +155,9 @@ class Engine(SignalSender, QDockWidget):
             # answer that the board never sends.
             addresses = user_data.parsed_addresses(zeroconf.IPVersion.V4Only)
             host = addresses[0] if addresses else user_data.server.removesuffix(".")
-            portname = f"ws://{host}:{user_data.port}{path}"
+            # The board only serves a plain WebSocket on the local network:
+            # it does not support TLS, hence no wss:// (Sonar python:S5332)
+            portname = f"ws://{host}:{user_data.port}{path}"  # NOSONAR
 
             self.__logger.info(f"Connecting to {board_id} at {path}")
         else:

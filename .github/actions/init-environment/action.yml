@@ -75,7 +75,7 @@ runs:
         # relative to the repository root
         firmware_file=ayab_monolithic_uno.hex
         url=https://github.com/AllYarnsAreBeautiful/ayab-firmware/releases/download/$match/$firmware_file
-        curl --proto '=https' --retry 3 --fail --silent --show-error --location \
+        curl --proto '=https' --proto-redir '=https' --retry 3 --fail --silent --show-error --location \
           -o "$firmware_dir/brother/$firmware_file" "$url"
         if [[ ! -s "$firmware_dir/brother/$firmware_file" ]]; then
           echo "Error: could not download Brother firmware release matching manifest" >&2
@@ -89,7 +89,7 @@ runs:
         # Silverreed is only supported on the ESP32-C3
         silverreed_firmware=firmware-esp32c3.bin
         silverreed_url=https://github.com/MathKnitting/silverreed-firmware/releases/download/$silverreed_tag/$silverreed_firmware
-        curl --proto '=https' --retry 3 --fail --silent --show-error --location \
+        curl --proto '=https' --proto-redir '=https' --retry 3 --fail --silent --show-error --location \
           -o "$firmware_dir/silverreed/$silverreed_firmware" "$silverreed_url"
         if [[ ! -s "$firmware_dir/silverreed/$silverreed_firmware" ]]; then
           echo "Error: could not download Silverreed firmware: $silverreed_firmware" >&2
