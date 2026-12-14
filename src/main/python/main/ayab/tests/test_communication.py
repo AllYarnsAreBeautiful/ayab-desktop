@@ -22,7 +22,8 @@ import serial
 import unittest
 from mock import patch
 
-from ..engine.communication import Communication, Token
+from ..engine.communication import Communication, Token, add_crc
+from ..machine import Machine
 
 
 class TestCommunication(unittest.TestCase):
@@ -94,6 +95,18 @@ class TestCommunication(unittest.TestCase):
         )
         bytes_read = self.dummy_serial.read(len(byte_array))
         assert bytes_read == byte_array
+
+    def test_req_init_API6(self):
+        for machine in Machine:
+            with self.subTest(machine=machine):
+                self.comm_dummy.req_init_API6(machine)
+                data = bytearray([Token.reqInit.value, machine.value])
+                byte_array = bytearray([Token.slipFrameEnd.value])
+                byte_array.extend(data)
+                byte_array.append(add_crc(0, data))
+                byte_array.append(Token.slipFrameEnd.value)
+                bytes_read = self.dummy_serial.read(len(byte_array))
+                assert bytes_read == byte_array
 
     def test_req_test_API6(self):
         self.comm_dummy.req_test_API6()

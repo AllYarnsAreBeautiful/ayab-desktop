@@ -27,7 +27,6 @@ from PySide6.QtWidgets import QDockWidget
 from wakepy import keep
 
 from .. import utils
-from ..machine import Machine
 from .engine_fsm import Operation, State
 from .pattern import Pattern
 from .options import OptionsTab
@@ -77,7 +76,7 @@ class Engine(SignalSender, QDockWidget):
 
         self.pattern: Pattern = None  # type:ignore
         self.control = Control(parent, self)
-        self.__feedback = FeedbackHandler(parent)
+        self.__feedback = FeedbackHandler(parent, self.config)
         self.__logger = logging.getLogger(type(self).__name__)
 
     @Slot()
@@ -107,7 +106,7 @@ class Engine(SignalSender, QDockWidget):
         self.setWindowTitle(
             QCoreApplication.translate("Dock", "Machine")
             + ": "
-            + Machine(self.config.machine).name
+            + self.config.machine.label
         )
 
     def __disable_status_tab(self) -> None:
