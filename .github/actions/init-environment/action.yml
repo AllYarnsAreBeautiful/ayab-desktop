@@ -18,14 +18,14 @@ runs:
   steps:
     - name: Set up Python ${{ env.PYTHON_VERSION }}
       id: py
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: ${{ env.PYTHON_VERSION }}
 
     # uv.lock is the single source of truth for dependency versions: export
     # it to the (unversioned) requirements.build.txt used by the build jobs
     - name: Install uv
-      uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
         version: "0.13.8" # keep in sync with mise.toml
 

@@ -10,12 +10,12 @@ jobs:
   run-pytest:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install system dependencies
         run: |
           sudo apt update
           sudo apt install -y libasound2-dev qt6-base-dev qt6-tools-dev-tools
       - name: Install Python and uv with mise
-        uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - name: Lint, test and type check
         run: mise run ci
