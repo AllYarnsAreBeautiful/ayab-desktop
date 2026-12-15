@@ -24,27 +24,14 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
-from subprocess import (
-    check_output,
-    CalledProcessError,
-    DEVNULL,
-    STDOUT,
-    TimeoutExpired,
-)
-from typing import TYPE_CHECKING, Any, Callable, Optional
+from functools import partial
+from typing import Callable, Optional
 import logging
 import os
-import shutil
-import subprocess
 
-if TYPE_CHECKING:
-    from typing import Protocol
+from intelhex import IntelHexError
 
-    class AppContext(Protocol):
-        def get_resource(self, path: str) -> str: ...
-
-else:
-    AppContext = Any
+from .arduino_r3_flasher import ATMEGA328P, AvrDevice, Stk500Error, flash_hex_file
 
 
 class FlashingError(Exception):
@@ -63,136 +50,39 @@ class FlashingTool(ABC):
         self._logger = logging.getLogger(type(self).__name__)
 
     @abstractmethod
-    def flash(
-        self,
-        os_name: str,
-        port: str,
-        firmware_path: str,
-        app_context: AppContext,
-    ) -> None:
+    def flash(self, port: str, firmware_path: str) -> None:
         """Flash the firmware to the controller connected to the port.
 
         Args:
-            os_name: The operating system name ('Windows', 'Linux', 'Darwin')
             port: The serial port to flash to
             firmware_path: Full path to the firmware file
-            app_context: The application context for resource access
 
         Raises:
             FlashingError: if flashing failed (details are logged)
         """
 
 
-class ExecutableFlashingTool(FlashingTool):
-    """Abstract base class for flashing tools running an external executable.
+class ArduinoR3Tool(FlashingTool):
+    """Flashing tool for AVR microcontrollers with an Arduino bootloader.
 
-    The executables are bundled in `ayab/firmware/` as `<name>.exe` (Windows)
-    and `<name>_mac` (macOS). On Linux, the executable is looked up in PATH.
+    Speaks the bootloader protocol (STK500v1) in-process, through pyserial.
     """
 
-    # Base name of the executable
-    name: str
-    # Timeout of the flashing command, in seconds
-    timeout: float = 10
-
-    @abstractmethod
-    def generate_command(
-        self,
-        os_name: str,
-        port: str,
-        firmware_path: str,
-        app_context: AppContext,
-    ) -> Optional[list[str]]:
-        """Build the flashing command, or None if the executable is not found."""
-
-    def flash(
-        self,
-        os_name: str,
-        port: str,
-        firmware_path: str,
-        app_context: AppContext,
-    ) -> None:
-        try:
-            command = self.generate_command(os_name, port, firmware_path, app_context)
-        except FileNotFoundError as e:  # raised by get_resource()
-            raise FlashingError(f"{self.name}: missing resource: {e}") from e
-        if command is None:
-            raise FlashingError(f"{self.name} not found")
-        self._run(command)
-
-    def _run(self, command: list[str]) -> None:
-        self._logger.debug("Running: %s", command)
-        try:
-            # No shell: on timeout, it would be killed instead of the tool
-            output = check_output(
-                command,
-                stdin=DEVNULL,
-                stderr=STDOUT,
-                timeout=self.timeout,
-                # Do not open a console window on Windows
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-        except (CalledProcessError, TimeoutExpired) as e:
-            self._logger.error("%s output: %r", self.name, e.output)
-            raise FlashingError(f"{self.name} failed: {e}") from e
-        except OSError as e:
-            raise FlashingError(f"{self.name} failed: {e!r}") from e
-        self._logger.debug("%s output: %r", self.name, output)
-
-    # Suffix of the bundled executable, by OS
-    _suffixes = {"Windows": ".exe", "Darwin": "_mac"}
-
-    def _get_tool_path(self, os_name: str, app_context: AppContext) -> Optional[str]:
-        """Get the path to the executable, or None if not found."""
-        suffix = self._suffixes.get(os_name)
-        if suffix is not None:
-            return app_context.get_resource(f"ayab/firmware/{self.name}{suffix}")
-        if os_name == "Linux":
-            # No bundled executable on Linux: look in PATH
-            return shutil.which(self.name)
-        return None
-
-
-class AvrDudeTool(ExecutableFlashingTool):
-    """Flashing tool for AVR microcontrollers (Arduino Uno, etc.)."""
-
-    name = "avrdude"
-    # Config file of the bundled executable, by OS
-    _conf_names = {"Windows": "avrdude.conf", "Darwin": "avrdude_mac.conf"}
-
-    def __init__(self, device: str, programmer: str):
-        """Initialize AVRDUDE tool.
+    def __init__(self, device: AvrDevice):
+        """Initialize the AVR flashing tool.
 
         Args:
-            device: The AVR device name (e.g., 'atmega328p')
-            programmer: The programmer type (e.g., 'arduino')
+            device: The AVR microcontroller (e.g., `arduino_r3_flasher.ATMEGA328P`)
         """
         super().__init__()
         self.device = device
-        self.programmer = programmer
 
-    def generate_command(
-        self,
-        os_name: str,
-        port: str,
-        firmware_path: str,
-        app_context: AppContext,
-    ) -> Optional[list[str]]:
-        tool_path = self._get_tool_path(os_name, app_context)
-        if tool_path is None:
-            return None
-
-        command = [tool_path, "-p", self.device, "-c", self.programmer]
-        command += ["-P", port, "-b115200", "-D", f"-Uflash:w:{firmware_path}:i"]
-
-        # Each bundled binary comes with its config file; a system avrdude
-        # found in PATH uses its own.
-        conf_name = self._conf_names.get(os_name)
-        if conf_name is not None:
-            conf_path = app_context.get_resource(f"ayab/firmware/{conf_name}")
-            command += ["-C", conf_path]
-
-        return command
+    def flash(self, port: str, firmware_path: str) -> None:
+        self._logger.debug("Flashing %s on %s", firmware_path, port)
+        try:
+            flash_hex_file(port, firmware_path, self.device)
+        except (Stk500Error, IntelHexError, OSError) as e:
+            raise FlashingError(f"Flashing {self.device.name} failed: {e}") from e
 
 
 class EspTool(FlashingTool):
@@ -228,13 +118,7 @@ class EspTool(FlashingTool):
             firmware_path,
         ]
 
-    def flash(
-        self,
-        os_name: str,
-        port: str,
-        firmware_path: str,
-        app_context: AppContext,
-    ) -> None:
+    def flash(self, port: str, firmware_path: str) -> None:
         args = self.generate_args(port, firmware_path)
         self._logger.debug("Running: esptool %s", args)
         # Besides logging the output, the redirection gives esptool valid
@@ -255,8 +139,8 @@ class EspTool(FlashingTool):
 
 # Flashing tools by controller key (see `firmware.json`)
 _TOOLS: dict[str, Callable[[], FlashingTool]] = {
-    "uno": lambda: AvrDudeTool(device="atmega328p", programmer="arduino"),
-    "esp32c3": lambda: EspTool(chip="esp32c3"),
+    "uno": partial(ArduinoR3Tool, ATMEGA328P),
+    "esp32c3": partial(EspTool, chip="esp32c3"),
 }
 
 

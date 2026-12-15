@@ -19,26 +19,22 @@
 #    https://github.com/AllYarnsAreBeautiful/ayab-desktop
 
 import sys
-import time
 from pathlib import Path
 from unittest import mock
 
 import esptool
 import pytest
+from intelhex import IntelHexError
 
+from .. import flashing_tool
 from ..flashing_tool import (
-    AvrDudeTool,
+    ArduinoR3Tool,
     EspTool,
-    ExecutableFlashingTool,
     FlashingError,
     create_tool,
     is_valid_firmware,
 )
-
-
-class FakeAppContext:
-    def get_resource(self, path: str) -> str:
-        return "/res/" + path
+from ..arduino_r3_flasher import ATMEGA328P, Stk500Error
 
 
 @pytest.fixture
@@ -49,7 +45,7 @@ def firmware(tmp_path: Path) -> str:
 
 
 def test_create_tool() -> None:
-    assert isinstance(create_tool("uno"), AvrDudeTool)
+    assert isinstance(create_tool("uno"), ArduinoR3Tool)
     esp_tool = create_tool("esp32c3")
     assert isinstance(esp_tool, EspTool)
     assert esp_tool.chip == "esp32c3"
@@ -64,87 +60,39 @@ def test_is_valid_firmware(firmware: str, tmp_path: Path) -> None:
     assert not is_valid_firmware(str(tmp_path / "missing.bin"))
 
 
-@pytest.mark.parametrize(
-    "os_name,binary,conf",
-    [
-        ("Windows", "avrdude.exe", "avrdude.conf"),
-        ("Darwin", "avrdude_mac", "avrdude_mac.conf"),
-    ],
-)
-def test_avrdude_bundled_command(
-    os_name: str, binary: str, conf: str, firmware: str
-) -> None:
-    tool = AvrDudeTool(device="atmega328p", programmer="arduino")
-    cmd = tool.generate_command(os_name, "PORT", firmware, FakeAppContext())
-    assert cmd == [
-        f"/res/ayab/firmware/{binary}",
-        *("-p", "atmega328p", "-c", "arduino", "-P", "PORT", "-b115200", "-D"),
-        f"-Uflash:w:{firmware}:i",
-        *("-C", f"/res/ayab/firmware/{conf}"),
-    ]
-
-
-def test_avrdude_linux_uses_path(firmware: str) -> None:
-    tool = AvrDudeTool(device="atmega328p", programmer="arduino")
-    with mock.patch("shutil.which", return_value="/usr/bin/avrdude"):
-        cmd = tool.generate_command("Linux", "PORT", firmware, FakeAppContext())
-    assert cmd is not None
-    assert cmd[0] == "/usr/bin/avrdude"
-    assert "-C" not in cmd
-
-
-def test_avrdude_linux_missing(firmware: str) -> None:
-    tool = AvrDudeTool(device="atmega328p", programmer="arduino")
-    app_context = FakeAppContext()
-    with mock.patch("shutil.which", return_value=None):
-        with pytest.raises(FlashingError):
-            tool.flash("Linux", "PORT", firmware, app_context)
+def test_arduino_r3_tool_flash(firmware: str) -> None:
+    tool = create_tool("uno")
+    assert isinstance(tool, ArduinoR3Tool)
+    with mock.patch.object(flashing_tool, "flash_hex_file") as flash_mock:
+        tool.flash("PORT", firmware)
+    flash_mock.assert_called_once_with("PORT", firmware, ATMEGA328P)
 
 
 @pytest.mark.parametrize(
-    "controller,missing",
-    [("uno", "avrdude_mac"), ("uno", "avrdude_mac.conf")],
+    "error", [Stk500Error("no answer"), IntelHexError("bad hex"), OSError("no port")]
 )
-def test_missing_resource_raises_flashing_error(
-    controller: str, missing: str, firmware: str
+def test_arduino_r3_tool_errors_raise_flashing_error(
+    firmware: str, error: Exception
 ) -> None:
-    def get_resource(path: str) -> str:
-        # Like fbs
-        if path.endswith(missing):
-            raise FileNotFoundError(path)
-        return path
-
-    tool = create_tool(controller)
-    assert isinstance(tool, ExecutableFlashingTool)
-    app_context = mock.Mock(get_resource=get_resource)
-    with mock.patch.object(tool, "_run") as run_mock:
+    tool = ArduinoR3Tool(ATMEGA328P)
+    with mock.patch.object(flashing_tool, "flash_hex_file", side_effect=error):
         with pytest.raises(FlashingError) as exc_info:
-            tool.flash("Darwin", "PORT", firmware, app_context)
-    assert isinstance(exc_info.value.__cause__, FileNotFoundError)
-    run_mock.assert_not_called()
+            tool.flash("PORT", firmware)
+    assert exc_info.value.__cause__ is error
 
 
-def test_run_errors_raise_flashing_error() -> None:
-    tool = AvrDudeTool(device="atmega328p", programmer="arduino")
-    tool._run([sys.executable, "-c", ""])
-    with pytest.raises(FlashingError):
-        tool._run([sys.executable, "-c", "raise SystemExit(1)"])
-    with pytest.raises(FlashingError):
-        tool._run(["/nonexistent-ayab-tool"])
-
-
-def test_run_timeout_kills_the_tool() -> None:
-    tool = AvrDudeTool(device="atmega328p", programmer="arduino")
-    tool.timeout = 0.5
-    start = time.monotonic()
-    with pytest.raises(FlashingError):
-        tool._run([sys.executable, "-c", "import time; time.sleep(30)"])
-    assert time.monotonic() - start < 10
+def test_arduino_r3_tool_bad_port(tmp_path: Path) -> None:
+    # Unmocked: the port cannot be opened
+    firmware = tmp_path / "firmware.hex"
+    firmware.write_text(":0100000000FF\n:00000001FF\n")
+    tool = ArduinoR3Tool(ATMEGA328P)
+    with pytest.raises(FlashingError, match="nonexistent-ayab-port"):
+        tool.flash("/dev/nonexistent-ayab-port", str(firmware))
 
 
 def test_esptool_flash(firmware: str) -> None:
     with mock.patch("esptool.main") as main_mock:
-        EspTool(chip="esp32c3").flash("Darwin", "PORT", firmware, FakeAppContext())
+        EspTool(chip="esp32c3").flash("PORT", firmware)
     main_mock.assert_called_once_with(
         ["--chip", "esp32c3", "--port", "PORT", "write-flash", "0x0", firmware]
     )
@@ -153,9 +101,8 @@ def test_esptool_flash(firmware: str) -> None:
 def test_esptool_system_exit_raises_flashing_error(firmware: str) -> None:
     # Unmocked: esptool rejects the chip name by raising SystemExit
     tool = EspTool(chip="not-a-chip")
-    app_context = FakeAppContext()
     with pytest.raises(FlashingError) as exc_info:
-        tool.flash("Darwin", "PORT", firmware, app_context)
+        tool.flash("PORT", firmware)
     assert isinstance(exc_info.value.__cause__, SystemExit)
 
 
@@ -173,16 +120,15 @@ def test_esptool_has_streams_in_windowed_app(
             stream.flush()
 
     with mock.patch("esptool.main", side_effect=use_streams) as main_mock:
-        EspTool(chip="esp32c3").flash("Darwin", "PORT", firmware, FakeAppContext())
+        EspTool(chip="esp32c3").flash("PORT", firmware)
     main_mock.assert_called_once()
 
 
 def test_esptool_bad_port_raises_flashing_error(firmware: str) -> None:
     # Unmocked: esptool cannot open the port
     tool = EspTool(chip="esp32c3")
-    app_context = FakeAppContext()
     with pytest.raises(FlashingError) as exc_info:
-        tool.flash("Darwin", "/dev/nonexistent-ayab-port", firmware, app_context)
+        tool.flash("/dev/nonexistent-ayab-port", firmware)
     # Raised when opening the port, not earlier (e.g. by stream handling)
     assert isinstance(exc_info.value.__cause__, esptool.util.FatalError)
     assert "/dev/nonexistent-ayab-port" in str(exc_info.value.__cause__)
