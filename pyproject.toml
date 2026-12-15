@@ -25,6 +25,8 @@ dependencies = [
     "websockets==15.0.1",
     # Flashes the ESP32-C3 (Silver Reed firmware), called in-process
     "esptool==5.7.0",
+    # Reads the Arduino Uno firmware (Intel HEX)
+    "intelhex==2.3.0",
     "setuptools==84.1.0",
     "pywin32; sys_platform == 'win32'",
 ]
@@ -73,5 +75,5 @@ exclude = [
 ]
 
 [[tool.mypy.overrides]]
-module = ["esptool", "simpleaudio", "sliplib", "fbs_runtime.*"]
+module = ["esptool", "intelhex", "simpleaudio", "sliplib", "fbs_runtime.*"]
 ignore_missing_imports = true
