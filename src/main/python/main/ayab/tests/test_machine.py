@@ -37,7 +37,10 @@ class TestMachine(unittest.TestCase):
         assert Machine.KH900_KH930_KH940_KH965.value == 1
         assert Machine.KH270.value == 2
         assert Machine.SK500.value == 3
-        assert Machine.SK_OTHER.value == 4
+        assert Machine.SK_STANDARD_GAUGE.value == 4
+        assert Machine.SK_FINE_GAUGE.value == 5
+        assert Machine.SK_MID_GAUGE.value == 6
+        assert Machine.SK_BULKY.value == 7
 
     def test_values_are_contiguous(self):
         # the combo box index saved in the preferences is the member value
@@ -53,14 +56,20 @@ class TestMachine(unittest.TestCase):
         assert Machine.KH900_KH930_KH940_KH965.width == 200
         assert Machine.KH270.width == 112
         assert Machine.SK500.width == 200
-        assert Machine.SK_OTHER.width == 200
+        assert Machine.SK_STANDARD_GAUGE.width == 200
+        assert Machine.SK_FINE_GAUGE.width == 250
+        assert Machine.SK_MID_GAUGE.width == 150
+        assert Machine.SK_BULKY.width == 110
 
     def test_brand(self):
         assert Machine.KH910_KH950.brand == Brand.BROTHER
         assert Machine.KH900_KH930_KH940_KH965.brand == Brand.BROTHER
         assert Machine.KH270.brand == Brand.BROTHER
         assert Machine.SK500.brand == Brand.SILVERREED
-        assert Machine.SK_OTHER.brand == Brand.SILVERREED
+        assert Machine.SK_STANDARD_GAUGE.brand == Brand.SILVERREED
+        assert Machine.SK_FINE_GAUGE.brand == Brand.SILVERREED
+        assert Machine.SK_MID_GAUGE.brand == Brand.SILVERREED
+        assert Machine.SK_BULKY.brand == Brand.SILVERREED
 
     def test_add_items(self):
         box = QComboBox()
@@ -68,3 +77,8 @@ class TestMachine(unittest.TestCase):
         assert box.count() == len(Machine)
         for machine in Machine:
             assert box.itemText(machine.value) == machine.label
+
+    def test_widths_fit_in_req_start(self):
+        # start and stop needles of reqStart are bytes
+        for machine in Machine:
+            assert machine.width <= 256
