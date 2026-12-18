@@ -19,6 +19,7 @@
 #    https://github.com/AllYarnsAreBeautiful/ayab-desktop
 
 import unittest
+from unittest.mock import MagicMock
 from PIL import Image
 from bitarray import bitarray
 
@@ -321,3 +322,24 @@ class TestControl(unittest.TestCase):
         assert not Mode.HEARTOFPLUTO_RIBBER.flanking_needles(2, 3)
         assert Mode.CIRCULAR_RIBBER.flanking_needles(0, 2)
         assert not Mode.CIRCULAR_RIBBER.flanking_needles(1, 2)
+
+    def test_line_length_follows_machine_width(self):
+        # cnfLine holds ceil(needles / 8) bytes of pixel data
+        expected = {
+            Machine.KH910_KH950: 25,
+            Machine.KH900_KH930_KH940_KH965: 25,
+            Machine.KH270: 14,
+            Machine.SK500: 25,
+            Machine.SK_STANDARD_GAUGE: 25,
+            Machine.SK_FINE_GAUGE: 32,
+            Machine.SK_MID_GAUGE: 19,
+            Machine.SK_BULKY: 14,
+        }
+        for machine in Machine:
+            with self.subTest(machine=machine):
+                control = Control(self.parent, self.parent.engine)
+                control.machine = machine
+                control.com = MagicMock()
+                control.cnf_final_line_API6(0)
+                line_data = control.com.cnf_line_API6.call_args.args[3]
+                assert len(line_data) == expected[machine]

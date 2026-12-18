@@ -60,7 +60,10 @@ class Machine(Enum):
     KH900_KH930_KH940_KH965 = 1
     KH270 = 2
     SK500 = 3
-    SK_OTHER = 4
+    SK_STANDARD_GAUGE = 4
+    SK_FINE_GAUGE = 5
+    SK_MID_GAUGE = 6
+    SK_BULKY = 7
 
     @property
     def spec(self) -> MachineSpec:
@@ -95,5 +98,15 @@ _SPECS: dict[Machine, MachineSpec] = {
     # The last needles don't pattern.
     Machine.KH270: MachineSpec("KH-270", 112, Brand.BROTHER),
     Machine.SK500: MachineSpec("SK500", 200, Brand.SILVERREED),
-    Machine.SK_OTHER: MachineSpec("SK (other models)", 200, Brand.SILVERREED),
+    # Silver Reed machines other than the SK500, by gauge (needle pitch)
+    # 4.5 mm
+    Machine.SK_STANDARD_GAUGE: MachineSpec(
+        "SK550, SK56x, SK58x, SK840", 200, Brand.SILVERREED
+    ),
+    # 3.6 mm
+    Machine.SK_FINE_GAUGE: MachineSpec("SK570, SK830", 250, Brand.SILVERREED),
+    # 6.5 mm
+    Machine.SK_MID_GAUGE: MachineSpec("SK860", 150, Brand.SILVERREED),
+    # 9 mm
+    Machine.SK_BULKY: MachineSpec("SK890", 110, Brand.SILVERREED),
 }

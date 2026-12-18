@@ -19,6 +19,7 @@
 #    https://github.com/AllYarnsAreBeautiful/ayab-desktop
 
 import serial
+import sliplib
 import unittest
 from mock import patch
 
@@ -101,10 +102,10 @@ class TestCommunication(unittest.TestCase):
             with self.subTest(machine=machine):
                 self.comm_dummy.req_init_API6(machine)
                 data = bytearray([Token.reqInit.value, machine.value])
-                byte_array = bytearray([Token.slipFrameEnd.value])
-                byte_array.extend(data)
-                byte_array.append(add_crc(0, data))
-                byte_array.append(Token.slipFrameEnd.value)
+                data.append(add_crc(0, data))
+                # SLIP escapes the CRC when it is a frame end byte (0xC0, for
+                # machine type 5)
+                byte_array = sliplib.encode(bytes(data))
                 bytes_read = self.dummy_serial.read(len(byte_array))
                 assert bytes_read == byte_array
 
