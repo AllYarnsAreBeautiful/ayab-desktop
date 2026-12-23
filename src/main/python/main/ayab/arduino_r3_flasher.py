@@ -169,6 +169,8 @@ def flash_image(programmer: Stk500v1, device: AvrDevice, image: bytes) -> None:
         Stk500Error: if flashing fails
     """
     image = image.rstrip(b"\xff")
+    if not image:
+        raise Stk500Error("Firmware image has no data to flash")
     if len(image) > device.flash_size:
         raise Stk500Error(
             f"Firmware too large: {len(image)} bytes, "
@@ -208,8 +210,17 @@ def flash_hex_file(
         intelhex.IntelHexError: if the firmware is not valid Intel HEX
         OSError: if the firmware or the port cannot be opened
     """
+    hex_file = IntelHex(firmware_path)
+    # Checked before building the image, which spans from address 0 to the
+    # last address: a firmware for another target could make it huge
+    last_address = hex_file.maxaddr()
+    if last_address is not None and last_address >= device.flash_size:
+        raise Stk500Error(
+            f"Firmware too large: data up to address 0x{last_address:x}, "
+            f"{device.name} has {device.flash_size} bytes"
+        )
     # Unwritten bytes are 0xFF, like erased flash
-    image = IntelHex(firmware_path).tobinstr(start=0)
+    image = hex_file.tobinstr(start=0)
     # Reads and writes both time out, so that flashing always ends, even
     # when the board stops responding. serial.SerialException (including
     # timeouts) is an OSError.

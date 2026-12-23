@@ -115,6 +115,15 @@ def test_flash_image_too_large() -> None:
     assert board.written == []
 
 
+@pytest.mark.parametrize("image", [b"", b"\xff" * 300])
+def test_flash_image_empty(image: bytes) -> None:
+    board = FakeOptiboot()
+    with pytest.raises(Stk500Error, match="no data"):
+        flash_image(Stk500v1(board, no_sleep), ATMEGA328P, image)
+    assert board.written == []
+    assert not board.left
+
+
 def test_flash_image_no_bootloader() -> None:
     programmer = Stk500v1(FakeOptiboot(sync_after=100), no_sleep)
     with pytest.raises(Stk500Error, match="does not answer"):
@@ -163,3 +172,13 @@ def test_flash_hex_file_bad_port(tmp_path: Path) -> None:
     firmware.write_text(":0100000000FF\n:00000001FF\n")
     with pytest.raises(OSError):
         flash_hex_file("/dev/nonexistent-ayab-port", str(firmware), ATMEGA328P)
+
+
+def test_flash_hex_file_beyond_flash(tmp_path: Path) -> None:
+    firmware = tmp_path / "firmware.hex"
+    # 1 byte at 0x100000 (extended linear address 0x0010): never expanded
+    firmware.write_text(":020000040010EA\n:0100000000FF\n:00000001FF\n")
+    with mock.patch("serial.Serial") as serial_mock:
+        with pytest.raises(Stk500Error, match="too large.*0x100000"):
+            flash_hex_file("PORT", str(firmware), ATMEGA328P)
+    serial_mock.assert_not_called()
