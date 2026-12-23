@@ -116,7 +116,6 @@ def test_flash_selected_firmware_twice(dialog: FirmwareFlash) -> None:
     ui.machine_combo_box.setCurrentIndex(1)
     with (
         mock.patch.object(dialog, "_flash", return_value=True) as flash_mock,
-        mock.patch("platform.system", return_value="Darwin"),
         mock.patch.object(utils, "display_blocking_popup"),
     ):
         # The same controller can be selected again after a successful flash
@@ -126,7 +125,7 @@ def test_flash_selected_firmware_twice(dialog: FirmwareFlash) -> None:
             assert dialog.execute_flash_command()
             assert ui.firmware_list.count() == 0
             assert not ui.flash_firmware.isEnabled()
-    expected = mock.call("Darwin", "esp32c3", "silverreed/firmware-esp32c3.bin")
+    expected = mock.call("esp32c3", "silverreed/firmware-esp32c3.bin")
     assert flash_mock.call_args_list == [expected, expected]
 
 

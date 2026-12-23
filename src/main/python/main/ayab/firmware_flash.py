@@ -25,7 +25,6 @@ from PySide6.QtWidgets import QDialog, QListWidget, QListWidgetItem
 import json
 import logging
 import os
-import platform
 
 from .firmware_flash_gui import Ui_Firmware
 from .flashing_tool import create_tool, is_valid_firmware
@@ -206,7 +205,7 @@ class FirmwareFlash(QDialog):
 
         self.ui.flash_firmware.setEnabled(False)
         self.__logger.debug("port " + str(self.port))
-        if not self._flash(platform.system(), controller_key, firmware_name):
+        if not self._flash(controller_key, firmware_name):
             self.update_flash_availability()
             return False
         self.__logger.info("Flashing done!")
@@ -216,7 +215,7 @@ class FirmwareFlash(QDialog):
         self.close()
         return True
 
-    def _flash(self, os_name: str, controller_name: str, firmware_name: str) -> bool:
+    def _flash(self, controller_name: str, firmware_name: str) -> bool:
         """Flash the firmware with the tool matching the controller."""
         tool = create_tool(controller_name)
         if tool is None:
@@ -245,9 +244,7 @@ class FirmwareFlash(QDialog):
             )
             return False
 
-        error = self._run_in_worker(
-            lambda: tool.flash(os_name, self.port, firmware_path, self.__app_context)
-        )
+        error = self._run_in_worker(lambda: tool.flash(self.port, firmware_path))
         if error is not None:
             self.__logger.error("Error flashing firmware: %r", error)
             utils.display_blocking_popup(

@@ -28,16 +28,15 @@ The development toolchain (Python and [uv](https://docs.astral.sh/uv/)) is manag
         Linux
     </summary>
 
-For flashing the firmware, avrdude has to be available on your system.
 To build or run the application, you will also need the system libraries required by Qt 6; installing the Qt 6 development tools is a concise (if heavy-handed) way of bringing in these dependencies.
 
 #### Debian/Ubuntu
 ```bash
-    sudo apt install libasound2-dev avrdude qt6-tools-dev-tools build-essential
+    sudo apt install libasound2-dev qt6-tools-dev-tools build-essential
 ```
 #### openSUSE
 ```bash
-    sudo zypper install libasound2 alsa-devel avrdude qt6-tools-dev-tools build-essential
+    sudo zypper install libasound2 alsa-devel qt6-tools-dev-tools build-essential
 ```
 #### All Distributions
 
