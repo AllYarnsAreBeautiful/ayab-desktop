@@ -134,7 +134,7 @@ jobs:
       - name: Install dependencies
         run: |
           mkdir tmp-wheel/
-          python -m pip install delocate==0.11.0
+          python -m pip install --only-binary :all: delocate==0.11.0
 
           python -m pip download --only-binary=:all: --platform macosx_10_10_x86_64 "$(grep -i "^pillow==" requirements.build.txt)"
           python -m pip download --only-binary=:all: --platform macosx_11_0_arm64 "$(grep -i "^pillow==" requirements.build.txt)"
@@ -164,9 +164,14 @@ jobs:
           python -m pip download --no-deps --only-binary=:all: --platform macosx_11_0_arm64 "$(grep -i "^pyyaml==" requirements.build.txt)"
           delocate-fuse pyyaml*arm* pyyaml*x86* -w tmp-wheel/
 
-          python -m pip install tmp-wheel/*.whl
+          # Sonar githubactions:S8541/S8544 reviewed: tmp-wheel/ holds the universal2
+          # wheels fused above from the versions pinned in requirements.build.txt
+          # (exported from uv.lock). fbs and esptool only exist as sdists, and
+          # charset_normalizer must be the pure-Python build to be universal2,
+          # so `--only-binary :all:` is not possible here.
+          python -m pip install tmp-wheel/*.whl # NOSONAR
 
-          python -m pip install --no-binary charset_normalizer -r requirements.build.txt
+          python -m pip install --no-binary charset_normalizer -r requirements.build.txt # NOSONAR
 
       - name: Convert UI and translation files
         run: |
@@ -284,7 +289,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y avrdude libasound2-dev
-          python -m pip install -r requirements.build.txt
+          # Sonar githubactions:S8541/S8544 reviewed: versions pinned by uv.lock
+          # (exported to requirements.build.txt); fbs and esptool only exist as
+          # sdists, so `--only-binary :all:` is not possible here.
+          python -m pip install -r requirements.build.txt # NOSONAR
 
       - name: Convert UI and translation files
         run: |
