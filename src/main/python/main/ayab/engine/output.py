@@ -34,6 +34,7 @@ class Output(Enum):
     NONE = auto()
     ERROR_INVALID_SETTINGS = auto()
     ERROR_SERIAL_PORT = auto()
+    ERROR_CONNECTION_LOST = auto()
     CONNECTING_TO_MACHINE = auto()
     DISCONNECTING_FROM_MACHINE = auto()
     INITIALIZING_FIRMWARE = auto()
@@ -89,6 +90,9 @@ class FeedbackHandler(SignalSender):
 
     def _error_serial_port(self) -> None:
         self.emit_notification("Error opening serial port")
+
+    def _error_connection_lost(self) -> None:
+        self.emit_notification("Lost connection to the machine.")
 
     def _wait_for_init(self) -> None:
         self.emit_notification(WAIT_FOR_INIT_MESSAGES[self.__config.machine.brand])

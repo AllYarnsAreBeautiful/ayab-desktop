@@ -38,8 +38,10 @@ class WebsocketSerial:
                     data = self._ws.recv(self._timeout)
                     if isinstance(data, bytes):
                         self._rxbuffer += data
-                except (TimeoutError, websockets.exceptions.ConnectionClosed):
+                except TimeoutError:
                     break
+                except websockets.exceptions.ConnectionClosed:
+                    raise ConnectionError("WebSocket connection is closed") from None
 
             data = self._rxbuffer[0:size]
             self._rxbuffer = self._rxbuffer[size:]
