@@ -31,7 +31,7 @@ from .engine_fsm import Operation, State
 from .pattern import Pattern
 from .options import OptionsTab
 from .status import Status, StatusTab
-from .output import FeedbackHandler
+from .output import FeedbackHandler, Output
 from .dock_gui import Ui_Dock
 from typing import TYPE_CHECKING, Literal, Optional, cast
 from ..signal_sender import SignalSender
@@ -218,33 +218,37 @@ class Engine(SignalSender, QDockWidget):
         self.control.start(self.pattern, self.config, operation)
 
         with keep.presenting(on_fail="pass"):
-            while True:
-                # continue operating
-                # typically each step involves some communication with the device
-                output = self.control.operate(operation)
-                if output != self.control.notification:
-                    self.__feedback.handle(output)
-                    self.control.notification = output
-                if operation == Operation.KNIT:
-                    self.__handle_status()
-                if self.__canceled or self.control.state == State.FINISHED:
-                    break
-
-            self.control.stop()
-
-            if operation == Operation.KNIT:
-                if self.__canceled:
-                    self.emit_notification("Knitting canceled.")
-                    self.__logger.info("Knitting canceled.")
-                else:
-                    # operation == Operation.TEST:
-                    self.__logger.info("Finished knitting.")
+            try:
+                while True:
+                    # continue operating
+                    # typically each step involves some communication with the device
+                    output = self.control.operate(operation)
+                    if output != self.control.notification:
+                        self.__feedback.handle(output)
+                        self.control.notification = output
+                    if operation == Operation.KNIT:
+                        self.__handle_status()
+                    if self.__canceled or self.control.state == State.FINISHED:
+                        break
+            except OSError:
+                # the serial port or websocket failed, e.g. the device was unplugged
+                self.__logger.exception("Lost connection to the machine")
+                self.__feedback.handle(Output.ERROR_CONNECTION_LOST)
             else:
-                # TODO: provide translations for these messages
-                self.__logger.info("Finished testing.")
-
-            # send signal to finish operation
-            self.emit_operation_finisher(operation)
+                if operation == Operation.KNIT:
+                    if self.__canceled:
+                        self.emit_notification("Knitting canceled.")
+                        self.__logger.info("Knitting canceled.")
+                    else:
+                        # operation == Operation.TEST:
+                        self.__logger.info("Finished knitting.")
+                else:
+                    # TODO: provide translations for these messages
+                    self.__logger.info("Finished testing.")
+            finally:
+                # always release the port and re-enable the UI
+                self.control.stop()
+                self.emit_operation_finisher(operation)
 
     def __handle_status(self) -> None:
         if self.status.active:
