@@ -17,6 +17,7 @@
 #    https://github.com/AllYarnsAreBeautiful/ayab-desktop
 """Tests for the knitting engine thread."""
 
+import threading
 from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import Any, cast
@@ -26,9 +27,11 @@ import pytest
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 from serial import SerialException
+from websockets.sync.server import ServerConnection, serve
 
 from ..engine import engine as engine_module
 from ..engine.engine_fsm import Operation
+from ..engine.websocketserial import WebsocketSerial
 from ..machine import Machine
 from ..signal_receiver import SignalReceiver
 
@@ -82,3 +85,18 @@ def test_lost_serial_port_finishes_operation(
     assert notifications[-1] == "Lost connection to the machine."
     assert finished == [operation]
     port.close.assert_called_once()
+
+
+def test_websocket_read_reports_a_closed_connection() -> None:
+    def handler(connection: ServerConnection) -> None:
+        connection.send(b"ab")
+
+    with serve(handler, "127.0.0.1", 0) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = server.socket.getsockname()[1]
+        ws = WebsocketSerial(f"ws://127.0.0.1:{port}", timeout=5)
+        assert ws.read(2) == b"ab"
+        with pytest.raises(ConnectionError):
+            ws.read(1)
+        ws.close()
+        server.shutdown()
